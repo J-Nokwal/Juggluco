@@ -1,10 +1,13 @@
 package tk.glucodata;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import android.content.Intent;
 import android.os.Looper;
+
+import tk.glucodata.ui.DisplayValues;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -68,5 +71,49 @@ public class WatchdripForceReplyTests {
         watchdrip receiver = new watchdrip();
         receiver.onReceive(RuntimeEnvironment.getApplication(), null);
         receiver.onReceive(RuntimeEnvironment.getApplication(), new Intent());
+    }
+
+    @Test
+    public void snapshotMgdl_usesSnapshotUnitRatherThanGlobalApplicUnit() {
+        int previousUnit = Applic.unit;
+        try {
+            // Snapshot captured in mmol/L while Applic.unit has already switched to mg/dL.
+            Applic.unit = 2;
+            CurrentDisplaySource.Snapshot mmolSnapshot = new CurrentDisplaySource.Snapshot(
+                    1_760_000_000_000L,
+                    0.0f,
+                    "SENSOR",
+                    0,
+                    0,
+                    0,
+                    "test",
+                    6.0f,
+                    6.0f,
+                    6.0f,
+                    108,
+                    true,
+                    new DisplayValues(6.0f, null, null, "6.0", null, null, "6.0"));
+            assertEquals(6.0 * 18.0182, watchdrip.snapshotMgdl(mmolSnapshot), 0.001);
+
+            // Snapshot captured in mg/dL while Applic.unit has already switched to mmol/L.
+            Applic.unit = 1;
+            CurrentDisplaySource.Snapshot mgdlSnapshot = new CurrentDisplaySource.Snapshot(
+                    1_760_000_000_000L,
+                    0.0f,
+                    "SENSOR",
+                    0,
+                    0,
+                    0,
+                    "test",
+                    108.0f,
+                    108.0f,
+                    108.0f,
+                    108,
+                    false,
+                    new DisplayValues(108.0f, null, null, "108", null, null, "108"));
+            assertEquals(108.0, watchdrip.snapshotMgdl(mgdlSnapshot), 0.001);
+        } finally {
+            Applic.unit = previousUnit;
+        }
     }
 }

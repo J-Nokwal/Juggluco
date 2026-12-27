@@ -125,10 +125,14 @@ private static ExecutorService createForceReplyExecutor() {
 		}
 	}
 
+	static double snapshotMgdl(CurrentDisplaySource.Snapshot current) {
+		return current.isMmol() ? current.getPrimaryValue() * MGDL_PER_MMOLL : current.getPrimaryValue();
+	}
+
 	private static void sendForcedUpdate(String key, Settings settings) {
 		var current=CurrentDisplaySource.resolveCurrent(Notify.glucosetimeout);
 		if(current!=null) {
-			double mgdl=Applic.unit==1?current.getPrimaryValue()*MGDL_PER_MMOLL:current.getPrimaryValue();
+			double mgdl=snapshotMgdl(current);
 			var newintent=WearInt.mksendglucoseintent(settings,mgdl,current.getRate(),0,current.getTimeMillis());
 			newintent.putExtra( "FUNCTION","update_bg_force");
 			newintent.setPackage(key);
