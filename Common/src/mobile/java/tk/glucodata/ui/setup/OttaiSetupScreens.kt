@@ -11,6 +11,7 @@ package tk.glucodata.ui.setup
 import android.content.Intent
 import android.nfc.NfcAdapter
 import android.provider.Settings
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.height
 import tk.glucodata.ui.isAppInDarkTheme
 import androidx.compose.ui.text.style.TextAlign
@@ -32,6 +33,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -53,7 +55,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import tk.glucodata.ui.components.StatusCardGlyph
 import tk.glucodata.ui.components.AdaptiveTrailingRow
 import tk.glucodata.ui.components.AdaptiveButtonRow
 import androidx.compose.material3.CircularProgressIndicator
@@ -64,6 +65,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -71,6 +73,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -89,6 +92,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -179,7 +183,7 @@ internal fun OttaiCard(
                 if (trailing != null) {
                     trailing()
                 } else {
-                    StatusCardGlyph(
+                    OttaiCardGlyph(
                         icon = icon,
                         color = iconColor,
                         containerColor = iconContainerColor,
@@ -197,6 +201,28 @@ internal fun OttaiCard(
                 actions()
             }
         }
+    }
+}
+
+@Composable
+private fun OttaiCardGlyph(
+    icon: ImageVector,
+    color: Color,
+    containerColor: Color,
+    loading: Boolean,
+    size: Dp,
+) {
+    if (loading) {
+        LoadingIndicator(modifier = Modifier.size(size), color = color)
+        return
+    }
+    Box(
+        modifier = Modifier
+            .size(size)
+            .background(containerColor, MaterialShapes.Cookie9Sided.toShape()),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(size / 2))
     }
 }
 

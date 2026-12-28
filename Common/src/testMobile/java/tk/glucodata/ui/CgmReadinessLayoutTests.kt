@@ -142,7 +142,7 @@ class CgmReadinessLayoutTests {
         show(ThemeMode.DARK, inset = 0) { CgmReadinessScreen(rememberNavController()) }
         val bluetooth = text(R.string.cgm_readiness_bluetooth_off).assertIsDisplayed()
         action(R.string.cgm_readiness_enable_bluetooth_action).assertHasClickAction()
-        assertTrue(bluetooth.getBoundsInRoot().bottom < text(R.string.cgm_readiness_status_ready).getBoundsInRoot().top)
+        assertTrue(bluetooth.getBoundsInRoot().bottom < readyCheck(R.string.cgm_readiness_nearby_title).getBoundsInRoot().top)
         capture("review-dark")
     }
 
@@ -151,7 +151,8 @@ class CgmReadinessLayoutTests {
         ShadowAlarmManager.setCanScheduleExactAlarms(false)
         show(ThemeMode.LIGHT, inset = 0) { CgmReadinessScreen(rememberNavController()) }
         val critical = text(R.string.cgm_readiness_status_critical)
-        val ready = text(R.string.cgm_readiness_status_ready)
+        text(R.string.cgm_readiness_status_ready).assertDoesNotExist()
+        val ready = readyCheck(R.string.cgm_readiness_nearby_title)
         assertTrue(critical.getBoundsInRoot().bottom < ready.getBoundsInRoot().top)
         text(R.string.cgm_readiness_allow_action).assertIsDisplayed()
         action(R.string.cgm_readiness_open_alarm_action).assertIsDisplayed()
@@ -160,9 +161,9 @@ class CgmReadinessLayoutTests {
         ShadowAlarmManager.setCanScheduleExactAlarms(true)
         compose.onNode(hasContentDescription(app.getString(R.string.refresh)) and hasClickAction()).performClick()
         critical.assertDoesNotExist()
-        compose.onNodeWithText(app.getString(R.string.cgm_readiness_notifications_title), substring = true).assertIsDisplayed()
+        readyCheck(R.string.cgm_readiness_notifications_title).assertIsDisplayed()
         text(R.string.cgm_readiness_notifications_off).assertDoesNotExist()
-        compose.onNodeWithText(app.getString(R.string.cgm_readiness_exact_alarm_title), substring = true).assertIsDisplayed()
+        readyCheck(R.string.cgm_readiness_exact_alarm_title).assertIsDisplayed()
         text(R.string.cgm_readiness_allow_action).assertDoesNotExist()
         capture("ready-light")
     }
@@ -208,6 +209,10 @@ class CgmReadinessLayoutTests {
         }
         text(R.string.cgm_readiness_manufacturer_detail).performScrollTo().assertIsDisplayed()
     }
+
+    private fun readyCheck(id: Int) = compose.onNode(
+        hasText(app.getString(id)) and hasStateDescription(app.getString(R.string.cgm_readiness_status_ready))
+    )
 
     private fun action(id: Int) = compose.onNode(hasContentDescription(app.getString(id)) and hasClickAction())
 

@@ -31,9 +31,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -57,6 +62,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -90,7 +96,6 @@ import tk.glucodata.ui.components.AppTopBar
 import tk.glucodata.ui.components.CardPosition
 import tk.glucodata.ui.components.DeviceCardDefaults
 import tk.glucodata.ui.components.IconButtonTooltip
-import tk.glucodata.ui.components.StatusCardGlyph
 import tk.glucodata.ui.components.cardShape
 import tk.glucodata.ui.components.scrollsUnderTopBar
 import tk.glucodata.ui.symbols.Symbols
@@ -364,6 +369,19 @@ private fun CgmReadinessSummaryCard(
                 // Give the text the illustration's space on narrow screens and at large font scales.
                 val showArt = maxWidth >= 160.dp + 192.dp * LocalDensity.current.fontScale
                 val severity = stringResource(issue.status.labelRes())
+                if (showArt) {
+                    // Let the card crop the illustration without making it determine the banner height.
+                    Icon(
+                        imageVector = issue.action.illustration(),
+                        contentDescription = null,
+                        tint = accent.copy(alpha = 0.22f),
+                        modifier = Modifier.matchParentSize()
+                            .wrapContentSize(Alignment.TopEnd, unbounded = true)
+                            .offset(x = (-36).dp, y = (-16).dp)
+                            .size(120.dp)
+                            .rotate(16f),
+                    )
+                }
                 Row(modifier = Modifier.padding(start = 16.dp, end = 4.dp)) {
                     Column(
                         Modifier.weight(1f).padding(top = 12.dp, end = 12.dp),
@@ -385,16 +403,7 @@ private fun CgmReadinessSummaryCard(
                             color = supporting,
                         )
                     }
-                    if (showArt) {
-                        Column(Modifier.padding(top = 12.dp)) {
-                            StatusCardGlyph(
-                                icon = issue.action.illustration(),
-                                color = actionColor,
-                                containerColor = accent.copy(alpha = 0.16f),
-                                size = 80.dp,
-                            )
-                        }
-                    }
+                    if (showArt) Spacer(Modifier.width(80.dp))
                     IconButtonTooltip(dismiss) {
                         IconButton(onClick = onDismiss, shapes = IconButtonDefaults.shapes()) {
                             Icon(Symbols.CloseFilled, contentDescription = dismiss, tint = supporting)
@@ -430,7 +439,7 @@ private fun CgmReadinessSummaryCard(
 
 private fun CgmReadinessAction?.illustration(): ImageVector = when (this) {
     CgmReadinessAction.RequestNotificationPermission,
-    CgmReadinessAction.OpenNotificationSettings -> Symbols.NotificationsActiveFilled
+    CgmReadinessAction.OpenNotificationSettings -> Symbols.NotificationsFilled
     CgmReadinessAction.RequestBlePermissions,
     CgmReadinessAction.EnableBluetooth -> Symbols.BluetoothFilled
     CgmReadinessAction.OpenBatteryOptimization -> Symbols.BatterySaverFilled
@@ -458,23 +467,13 @@ private fun ReadinessGroup(
     val buttonColors = ButtonDefaults.filledTonalButtonColors(containerColor = actionFill, contentColor = content)
 
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Surface(
-            shape = cardShape(CardPosition.TOP, radius = 20.dp),
-            color = container,
-            contentColor = content,
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
-                    .semantics(mergeDescendants = true) { heading() },
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(status.symbol(), contentDescription = null)
-                Text(stringResource(status.labelRes()), style = MaterialTheme.typography.titleMediumEmphasized)
-            }
-        }
         checks.forEachIndexed { index, check ->
-            val position = if (index == checks.lastIndex) CardPosition.BOTTOM else CardPosition.MIDDLE
+            val position = when {
+                checks.size == 1 -> CardPosition.SINGLE
+                index == 0 -> CardPosition.TOP
+                index == checks.lastIndex -> CardPosition.BOTTOM
+                else -> CardPosition.MIDDLE
+            }
             Surface(
                 shape = cardShape(position, radius = 20.dp),
                 color = container,
@@ -482,32 +481,49 @@ private fun ReadinessGroup(
             ) {
                 val inset = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
                 if (status == CgmReadinessStatus.Ready) {
+                    val ready = stringResource(status.labelRes())
                     Row(
-                        modifier = inset,
+                        modifier = inset.semantics(mergeDescendants = true) { stateDescription = ready },
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(stringResource(check.titleRes), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        Icon(Symbols.CheckFilled, contentDescription = null, tint = content)
+                        Icon(status.symbol(), contentDescription = null, tint = content)
+                        Text(stringResource(check.titleRes), style = MaterialTheme.typography.titleMedium)
                     }
                 } else {
-                    AdaptiveTrailingRow(
-                        modifier = inset,
-                        trailingContent = {
-                            if (check.action != null && check.actionLabelRes != null) {
-                                val actionLabel = stringResource(check.actionLabelRes)
-                                FilledTonalButton(
-                                    onClick = { onAction(check.action) },
-                                    modifier = Modifier.semantics { contentDescription = actionLabel },
-                                    colors = buttonColors,
-                                    shapes = ButtonDefaults.shapes(),
-                                ) {
-                                    Text(stringResource(check.action.shortLabel()), textAlign = TextAlign.Center)
-                                }
+                    Column(inset, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (index == 0) {
+                            Row(
+                                modifier = Modifier.semantics(mergeDescendants = true) { heading() },
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(status.symbol(), contentDescription = null, tint = content)
+                                Text(
+                                    stringResource(status.labelRes()),
+                                    style = MaterialTheme.typography.titleMediumEmphasized,
+                                    color = content,
+                                )
                             }
-                        },
-                    ) {
-                        CheckDescription(stringResource(check.titleRes), stringResource(check.detailRes))
+                        }
+                        AdaptiveTrailingRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            trailingContent = {
+                                if (check.action != null && check.actionLabelRes != null) {
+                                    val actionLabel = stringResource(check.actionLabelRes)
+                                    FilledTonalButton(
+                                        onClick = { onAction(check.action) },
+                                        modifier = Modifier.semantics { contentDescription = actionLabel },
+                                        colors = buttonColors,
+                                        shapes = ButtonDefaults.shapes(),
+                                    ) {
+                                        Text(stringResource(check.action.shortLabel()), textAlign = TextAlign.Center)
+                                    }
+                                }
+                            },
+                        ) {
+                            CheckDescription(stringResource(check.titleRes), stringResource(check.detailRes))
+                        }
                     }
                 }
             }
