@@ -810,7 +810,10 @@ internal object SettingsSearchIndex {
         SettingsSearchEntry(R.string.debug_logs, ADVANCED, Symbols.BugReportFilled, N, route("settings/debug"),
             keywords = listOf(R.string.debug_logs_desc), terms = listOf("logcat", "trace")),
         SettingsSearchEntry(R.string.cgm_readiness_title, ADVANCED, Symbols.SecurityFilled, N, route("settings/cgm-readiness"),
-            keywords = listOf(R.string.cgm_readiness_settings_desc), terms = listOf("CGM readiness")),
+            keywords = listOf(
+                R.string.cgm_readiness_settings_desc, R.string.settings_bluetooth_section, R.string.alarms,
+                R.string.cgm_readiness_battery_restricted, R.string.cgm_readiness_notifications_title,
+            ), terms = listOf("CGM readiness")),
         SettingsSearchEntry(R.string.settings_sensor_connection_title, ADVANCED, Symbols.BluetoothFilled, N,
             route("settings/sensor-connection"), keywords = listOf(R.string.settings_sensor_connection_desc)),
         SettingsSearchEntry(R.string.sensor_handover_title, CONNECTION, Symbols.SwapHorizFilled, N,

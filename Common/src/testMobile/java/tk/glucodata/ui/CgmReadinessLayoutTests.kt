@@ -4,6 +4,7 @@ import android.Manifest.permission
 import android.app.NotificationManager
 import android.bluetooth.BluetoothManager
 import android.graphics.Bitmap
+import android.net.ConnectivityManager
 import android.os.PowerManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -140,7 +141,7 @@ class CgmReadinessLayoutTests {
         shadowOf(app.getSystemService(BluetoothManager::class.java)!!.adapter).setEnabled(false)
         show(ThemeMode.DARK, inset = 0) { CgmReadinessScreen(rememberNavController()) }
         val bluetooth = text(R.string.cgm_readiness_bluetooth_off).assertIsDisplayed()
-        text(R.string.cgm_readiness_enable_bluetooth_action).assertHasClickAction()
+        action(R.string.cgm_readiness_enable_bluetooth_action).assertHasClickAction()
         assertTrue(bluetooth.getBoundsInRoot().bottom < text(R.string.cgm_readiness_status_ready).getBoundsInRoot().top)
         capture("review-dark")
     }
@@ -153,18 +154,62 @@ class CgmReadinessLayoutTests {
         val ready = text(R.string.cgm_readiness_status_ready)
         assertTrue(critical.getBoundsInRoot().bottom < ready.getBoundsInRoot().top)
         text(R.string.cgm_readiness_allow_action).assertIsDisplayed()
-        text(R.string.cgm_readiness_open_alarm_action).assertIsDisplayed()
+        action(R.string.cgm_readiness_open_alarm_action).assertIsDisplayed()
         capture("review-light")
         shadowOf(app).grantPermissions(permission.POST_NOTIFICATIONS)
         ShadowAlarmManager.setCanScheduleExactAlarms(true)
         compose.onNode(hasContentDescription(app.getString(R.string.refresh)) and hasClickAction()).performClick()
         critical.assertDoesNotExist()
-        text(R.string.cgm_readiness_notifications_title).assertIsDisplayed()
+        compose.onNodeWithText(app.getString(R.string.cgm_readiness_notifications_title), substring = true).assertIsDisplayed()
         text(R.string.cgm_readiness_notifications_off).assertDoesNotExist()
-        text(R.string.cgm_readiness_exact_alarm_title).assertIsDisplayed()
+        compose.onNodeWithText(app.getString(R.string.cgm_readiness_exact_alarm_title), substring = true).assertIsDisplayed()
         text(R.string.cgm_readiness_allow_action).assertDoesNotExist()
         capture("ready-light")
     }
+
+    private fun restrictBackgroundWork() {
+        shadowOf(app.getSystemService(PowerManager::class.java)!!)
+            .setIgnoringBatteryOptimizations(app.packageName, false)
+        shadowOf(app.getSystemService(ConnectivityManager::class.java)!!)
+            .setRestrictBackgroundStatus(ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED)
+    }
+
+    @Test
+    fun reviewWithBatteryAndDataRestrictions() {
+        restrictBackgroundWork()
+        show(ThemeMode.DARK, width = 448, inset = 0) { CgmReadinessScreen(rememberNavController()) }
+        val title = text(R.string.cgm_readiness_notifications_off).assertIsDisplayed().getBoundsInRoot()
+        text(R.string.cgm_readiness_battery_restricted).assertIsDisplayed()
+        text(R.string.cgm_readiness_data_saver_title).assertIsDisplayed()
+        val allow = action(R.string.cgm_readiness_allow_action).assertIsDisplayed().getBoundsInRoot()
+        assertTrue(allow.left > title.right && allow.top < title.bottom)
+        for (id in listOf(R.string.cgm_readiness_open_battery_action, R.string.cgm_readiness_open_data_saver_action)) {
+            assertEquals(allow.right, action(id).assertIsDisplayed().getBoundsInRoot().right)
+        }
+        capture("mixed-dark")
+    }
+
+    @Test
+    fun narrowReviewKeepsEveryActionReachableWithLargeText() {
+        restrictBackgroundWork()
+        show(ThemeMode.LIGHT, width = 320, scale = 1.5f, rtl = true, inset = 0) {
+            CgmReadinessScreen(rememberNavController())
+        }
+        capture("mixed-rtl")
+        val detail = text(R.string.cgm_readiness_notification_permission_detail).getBoundsInRoot()
+        assertTrue(action(R.string.cgm_readiness_allow_action).getBoundsInRoot().top >= detail.bottom)
+        for (id in listOf(
+            R.string.cgm_readiness_allow_action,
+            R.string.cgm_readiness_open_battery_action,
+            R.string.cgm_readiness_open_data_saver_action,
+        )) {
+            val button = action(id).performScrollTo().assertHasClickAction().assertIsDisplayed()
+            assertEquals(button.getUnclippedBoundsInRoot(), button.getBoundsInRoot())
+        }
+        text(R.string.cgm_readiness_manufacturer_detail).performScrollTo().assertIsDisplayed()
+    }
+
+    private fun action(id: Int) = compose.onNode(hasContentDescription(app.getString(id)) and hasClickAction())
 
     private fun text(id: Int) = compose.onNodeWithText(app.getString(id))
 
