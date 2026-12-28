@@ -791,6 +791,10 @@ Implemented:
   records were followed by 31, 31, 31, 36, 45, 54, 63 mg/dL. Whether the vendor library does the
   same is not known; the fixture has no signal error. A fingerstick is only accepted once the
   trend is back (about 11 records later).
+  **Fingersticks:** each is replayed on the record that first used it, so a rebuilt state matches
+  the uninterrupted one. None is used while the output is at the floor (1.7 mmol/L). The stored
+  value does not show that: with K 1.28 and R 0.7, 3.0 nA is floored and 3.4 nA is not, and both
+  are 31 mg/dL.
 - 2026-12-28: **SN99 connection, seen on a V1300 transmitter (Android 12).** The sensor opens
   its own MTU exchange (247) on connecting; discovering on that callback is dropped by the
   stack. Init (0x06) restarts a worn sensor at record 0 with a new warm-up, so adding one

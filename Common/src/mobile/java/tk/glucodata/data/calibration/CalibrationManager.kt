@@ -1815,7 +1815,8 @@ object CalibrationManager {
             isRawMode = isRawMode,
             sensorValueStock = sensorValueStock.takeIf { it.isFinite() && it > 0f } ?: 0f
         )
-        if (!isRawMode && isAtFloor(resolvedSensorId, timestamp, sensorValue)) {
+        // A reading pinned at the sensor's floor has no level, so an offset from it would shift every later one.
+        if (!isRawMode && tk.glucodata.IntegratedStockBaseline.isAtFloor(resolvedSensorId, timestamp)) {
             Log.w(TAG, "Rejected calibration: $resolvedSensorId was at its floor at $timestamp")
             return false
         }
@@ -1827,15 +1828,6 @@ object CalibrationManager {
         Log.i(TAG, "Added calibration: sensor=$resolvedSensorId auto=$sensorValue raw=$sensorValueRaw stock=${entity.sensorValueStock} user=$userValue isRaw=$isRawMode at $timestamp")
         return true
     }
-
-    /** A reading pinned at the sensor's floor has no level, so an offset from it would shift every later one. */
-    fun isAtFloor(sensorId: String, timestamp: Long, autoValue: Float, isMmol: Boolean = Applic.unit == 1): Boolean =
-        tk.glucodata.IntegratedStockBaseline.isAtFloor(sensorId, timestamp) ||
-            tk.glucodata.drivers.anytime.AnytimeRegistry.isCt3FloorValue(
-                Applic.app,
-                sensorId,
-                if (isMmol) autoValue * tk.glucodata.ui.util.GlucoseFormatter.MGDL_PER_MMOL else autoValue,
-            )
 
     /** Caller keeps the manual/journal writes and this cleanup in one Room transaction. */
     private suspend fun removeJournalPointsShadowedByManual(sensorIds: Set<String>) {

@@ -14,9 +14,10 @@ package tk.glucodata
  * never visits.
  *
  * So the device computing a reading keeps its stock value here, and hands it
- * over with the calibration it is asked to record. Bounded and in memory only:
- * it exists to answer for a reading the user is calibrating against, which is
- * minutes old, and the value it produces is persisted on the anchor itself.
+ * over with the calibration it is asked to record. Bounded and in memory: it
+ * exists to answer for a reading the user is calibrating against, which is
+ * minutes old, and the value it produces is persisted on the anchor itself. A
+ * driver that needs it after a restart keeps its own copy and hands it to [restore].
  */
 object IntegratedStockBaseline {
     /** Roughly a day at one reading a minute, per sensor. */
@@ -43,10 +44,25 @@ object IntegratedStockBaseline {
     @JvmStatic
     fun recordFloor(sensorId: String?, timestampMs: Long) = put(sensorId, timestampMs, Float.NaN)
 
-    /** True when the reading at [timestampMs] was recorded with [recordFloor]. */
+    /**
+     * True when the reading within [withinMs] of [timestampMs] was recorded with [recordFloor].
+     * A reading this device knows nothing about is not at the floor, whatever its value.
+     */
     @JvmStatic
-    fun isAtFloor(sensorId: String?, timestampMs: Long): Boolean =
-        nearest(sensorId, timestampMs)?.isNaN() == true
+    @JvmOverloads
+    fun isAtFloor(sensorId: String?, timestampMs: Long, withinMs: Long = MATCH_WINDOW_MS): Boolean =
+        nearest(sensorId, timestampMs, withinMs)?.isNaN() == true
+
+    /** Readings recorded before a restart, by time and NaN at the floor. What this process recorded itself stays. */
+    @JvmStatic
+    fun restore(sensorId: String?, readings: Map<Long, Float>) {
+        if (readings.isEmpty()) return
+        val series = byKey.getOrPut(keyOf(sensorId) ?: return) { java.util.TreeMap() }
+        synchronized(series) {
+            readings.forEach { (timestampMs, stock) -> series.putIfAbsent(timestampMs, stock) }
+            while (series.size > MAX_ENTRIES) series.pollFirstEntry() ?: break
+        }
+    }
 
     private fun put(sensorId: String?, timestampMs: Long, stockDisplayValue: Float) {
         val key = keyOf(sensorId) ?: return
@@ -65,7 +81,7 @@ object IntegratedStockBaseline {
     @JvmStatic
     fun stockAt(sensorId: String?, timestampMs: Long): Float = nearest(sensorId, timestampMs) ?: Float.NaN
 
-    private fun nearest(sensorId: String?, timestampMs: Long): Float? {
+    private fun nearest(sensorId: String?, timestampMs: Long, withinMs: Long = MATCH_WINDOW_MS): Float? {
         val key = keyOf(sensorId) ?: return null
         val series = byKey[key] ?: return null
         val nearest = synchronized(series) {
@@ -78,7 +94,7 @@ object IntegratedStockBaseline {
                 else -> ceiling
             }
         } ?: return null
-        if (kotlin.math.abs(nearest.key - timestampMs) > MATCH_WINDOW_MS) return null
+        if (kotlin.math.abs(nearest.key - timestampMs) > withinMs) return null
         return nearest.value
     }
 }

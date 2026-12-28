@@ -527,7 +527,7 @@ fun CalibrationBottomSheet(
                                         .stockAt(currentSensor, selectedTimestamp)
                                         .takeIf { it.isFinite() && it > 0f } ?: 0f
                                 )
-                                if (!added && CalibrationManager.isAtFloor(currentSensor, selectedTimestamp, selectedAutoValue)) {
+                                if (!added && tk.glucodata.IntegratedStockBaseline.isAtFloor(currentSensor, selectedTimestamp)) {
                                     android.widget.Toast.makeText(
                                         context,
                                         R.string.calibration_signal_too_low,

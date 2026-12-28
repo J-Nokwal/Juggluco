@@ -277,20 +277,24 @@ object AnytimeRegistry {
         editor.apply()
     }
 
-    /**
-     * True when [mgdl] is the lowest value the CT3 calculation for [sensorId] can give: it
-     * says "low" without a level. Read from the stored value, so it also holds after a restart.
-     */
-    @JvmStatic fun isCt3FloorValue(c: Context?, sensorId: String, mgdl: Float): Boolean {
-        if (c == null || !mgdl.isFinite() || mgdl <= 0f) return false
-        val id = AnytimeConstants.canonicalSensorId(sensorId)
-        val family = AnytimeConstants.resolveFamily(loadDeviceName(c, id))
-        if (!AnytimeAlgorithm.isCt3Family(family)) return false
-        val code = AnytimeAlgorithm.decodeQr(loadQrContent(c, id))
-        val floorMmol = if (AnytimeAlgorithm.usesCt3Port(code, family)) AnytimeConstants.CT3_NATIVE_MMOL_FLOOR
-            else AnytimeConstants.ALGO_MMOL_FLOOR.toFloat()
-        // Half a mg/dL of room for the rounding on the way to storage and back.
-        return mgdl <= floorMmol * 18f + 0.5f
+    /** Stock value (mg/dL) behind recent CT3 readings by time, NaN at the floor; see [tk.glucodata.IntegratedStockBaseline]. */
+    @JvmStatic fun loadCt3StockReadings(c: Context, id: String): Map<Long, Float> =
+        prefs(c).getString(AnytimeConstants.PREF_CT3_STOCK_PREFIX + id, null).orEmpty().split(';')
+            .mapNotNull { entry ->
+                val (atMs, value) = entry.split(',').takeIf { it.size == 2 } ?: return@mapNotNull null
+                val stock = if (value == "F") Float.NaN else (value.toIntOrNull() ?: return@mapNotNull null) / 100f
+                (atMs.toLongOrNull() ?: return@mapNotNull null) to stock
+            }.toMap()
+    @JvmStatic fun saveCt3StockReadings(c: Context, id: String, readings: Map<Long, Float>) {
+        val editor = prefs(c).edit()
+        if (readings.isEmpty()) editor.remove(AnytimeConstants.PREF_CT3_STOCK_PREFIX + id)
+        else editor.putString(
+            AnytimeConstants.PREF_CT3_STOCK_PREFIX + id,
+            readings.entries.joinToString(";") { (atMs, stock) ->
+                "$atMs,${if (stock.isNaN()) "F" else (stock * 100f).roundToInt()}"
+            },
+        )
+        editor.apply()
     }
 
     /** AnytimeCalibrator continuity state (MODEL fallback), so a restart resumes the same series. */
@@ -360,13 +364,8 @@ object AnytimeRegistry {
     @JvmStatic
     fun saveReferenceBgHistory(c: Context, id: String, records: Collection<AnytimeReferenceCalibrationRecord>) {
         val ordered = records
-            .asSequence()
             .filter { it.targetGlucoseId > 0 && it.referenceMgdlTimes10 > 0 }
-            .distinctBy { it.targetGlucoseId }
-            .sortedWith(compareByDescending<AnytimeReferenceCalibrationRecord> { it.acceptedAtMs }
-                .thenByDescending { it.targetGlucoseId })
-            .take(12)
-            .toList()
+            .newestReferences()
         val editor = prefs(c).edit()
         if (ordered.isEmpty()) {
             editor.remove(AnytimeConstants.PREF_REF_BG_HISTORY_PREFIX + id).apply()
@@ -767,6 +766,7 @@ object AnytimeRegistry {
             remove(AnytimeConstants.PREF_CALIBRATOR_LAST_ID_PREFIX + sensorId)
             remove(AnytimeConstants.PREF_CT3_NATIVE_STATE_PREFIX + sensorId)
             remove(AnytimeConstants.PREF_CT3_PROVISIONAL_PREFIX + sensorId)
+            remove(AnytimeConstants.PREF_CT3_STOCK_PREFIX + sensorId)
             remove(AnytimeConstants.PREF_CT5_CIPHER_KEY_PREFIX + sensorId)
             remove(AnytimeConstants.PREF_CT5_RANDOM_B_PREFIX + sensorId)
             remove(AnytimeConstants.PREF_CT5_TEMP_ID_PREFIX + sensorId)

@@ -218,6 +218,9 @@ internal class AnytimeHistoryRoomImportBuffer {
     }
 
     @Synchronized
+    fun pendingIds(): Set<Int> = pending.keys.toSet()
+
+    @Synchronized
     fun drain(): List<AnytimePendingHistoryRoomImport> {
         if (pending.isEmpty()) return emptyList()
         return pending.values.toList().also {

@@ -33,6 +33,15 @@ data class AnytimeReferenceCalibrationRecord(
     val outputMgdlTimes10: Int = 0,
 )
 
+/** The newest [max] to keep. Replays need the applied ones, so those never used are dropped first. */
+internal fun List<AnytimeReferenceCalibrationRecord>.newestReferences(max: Int = 12): List<AnytimeReferenceCalibrationRecord> {
+    val newestFirst = compareByDescending<AnytimeReferenceCalibrationRecord> { it.acceptedAtMs }
+        .thenByDescending { it.targetGlucoseId }
+    val ordered = distinctBy { it.targetGlucoseId }.sortedWith(newestFirst)
+    val latest = ordered.firstOrNull()
+    return ordered.sortedByDescending { it.appliedGlucoseId > 0 || it == latest }.take(max).sortedWith(newestFirst)
+}
+
 interface AnytimeDriver : ManagedBluetoothSensorDriver, ManagedSensorMaintenanceDriver {
 
     override fun canConnectWithoutDataptr(): Boolean = true

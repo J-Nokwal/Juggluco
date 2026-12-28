@@ -21,6 +21,7 @@ import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowBluetoothDevice
 import org.robolectric.shadows.ShadowBluetoothGatt
 import tk.glucodata.Applic
+import tk.glucodata.IntegratedStockBaseline
 import tk.glucodata.SensorBluetooth
 import tk.glucodata.SuperGattCallback
 
@@ -156,6 +157,27 @@ class AnytimeJoinRunningSensorTests {
         handshake(joinRunning = false)
         assertEquals(listOf(0x20), opcodes())
         assertEquals("the code was the previous sensor's", "", AnytimeRegistry.loadQrContent(Applic.app, ID))
+    }
+
+    @Test
+    fun aFingerstickIsNotSentToTheSensorWhileItIsAtItsFloor() {
+        handshake(joinRunning = true)
+        answer(*RUNNING_REPLY)
+        answer(0x0F, 0x00, 0x0F)
+        field("lastGlucoseId").setInt(manager, 700)
+        field("sensorStartAtMs").setLong(manager, System.currentTimeMillis() - 700 * 180_000L)
+        val at = System.currentTimeMillis()
+        IntegratedStockBaseline.recordFloor(ID, at)
+
+        assertFalse(manager.calibrateSensor(120))
+        settle()
+        assertFalse("nothing sent", 0x09 in opcodes())
+        assertEquals(-1, field("pendingFingerstickMgdl").getInt(manager))
+
+        IntegratedStockBaseline.record(ID, at, 90f)
+        assertTrue(manager.calibrateSensor(120))
+        settle()
+        assertTrue(0x09 in opcodes())
     }
 
     @Test

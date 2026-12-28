@@ -99,6 +99,12 @@ class AnytimeNativeState {
         globals[off + 2] = (v ushr 16).toByte(); globals[off + 3] = (v ushr 24).toByte()
     }
 
+    fun copy(): AnytimeNativeState = AnytimeNativeState().also {
+        b.copyInto(it.b)
+        globals.copyInto(it.globals)
+        smooth.copyInto(it.smooth)
+    }
+
     /** Hex encoding of the whole state, for persistence via AnytimeRegistry. */
     fun encode(): String {
         val out = ByteArray(TOTAL_BYTES)

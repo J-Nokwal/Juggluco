@@ -79,8 +79,8 @@ object AnytimeAlgorithm {
         /** How many records this state has seen; 0 after a restore, where it is not known. */
         var recordsFed: Int = 0
 
-        /** Target id of the last fingerstick the port used, so that it is used once. */
-        var attachedReferenceId: Int = 0
+        /** Fingersticks this state has used, by target id, and the record it used each on. */
+        val usedReferences = HashMap<Int, Int>()
     }
 
     private val nativePorts = java.util.concurrent.ConcurrentHashMap<String, NativePort>()
@@ -109,11 +109,12 @@ object AnytimeAlgorithm {
         historyPorts.remove(persistentSensorId)
     }
 
-    /** False while the CT3 port has not used the fingerstick for [targetGlucoseId], which it may never do. */
+    /** The record on which the CT3 port used the fingerstick for [targetGlucoseId]; 0 until it has, which may be never. */
     @JvmStatic
-    fun hasUsedCt3Reference(persistentSensorId: String, targetGlucoseId: Int): Boolean =
-        nativePorts[persistentSensorId]?.attachedReferenceId == targetGlucoseId ||
-            historyPorts[persistentSensorId]?.attachedReferenceId == targetGlucoseId
+    fun ct3ReferenceUsedAt(persistentSensorId: String, targetGlucoseId: Int): Int =
+        nativePorts[persistentSensorId]?.usedReferences?.get(targetGlucoseId)
+            ?: historyPorts[persistentSensorId]?.usedReferences?.get(targetGlucoseId)
+            ?: 0
 
     /** True when glucose comes from the CT3 port, which needs the factory K/R. */
     @JvmStatic
@@ -126,7 +127,8 @@ object AnytimeAlgorithm {
      * The CT3 algorithm settles over the sensor's first ~600 records and carries its state
      * from one to the next, so it has to see all of them in order, as in the vendor app.
      * Started mid-session it reads up to 43 % high. [earlier] holds every known record before
-     * the live one; when the state has not seen them all, it is rebuilt from them.
+     * the live one; when the state has not seen them all, it is rebuilt from them. [references]
+     * holds every fingerstick already applied and the latest one, as the rebuilt state needs them all.
      */
     @JvmStatic
     fun catchUpCt3(
@@ -134,15 +136,12 @@ object AnytimeAlgorithm {
         earlier: List<AnytimeRawRecord>,
         qr: AnytimeQrCalibration,
         family: AnytimeConstants.FamilyEntry,
-        lastReferenceBgMgdlTimes10: Int,
-        lastReferenceBgGlucoseId: Int,
+        references: List<AnytimeReferenceCalibrationRecord>,
     ) {
         if (earlier.size <= nativePortFor(persistentSensorId).recordsFed) return
         val rebuilt = NativePort()
         runCatching {
-            earlier.forEach {
-                stepCt3(rebuilt, it, qr, family, lastReferenceBgMgdlTimes10, lastReferenceBgGlucoseId)
-            }
+            earlier.forEach { stepCt3(rebuilt, it, qr, family, references) }
         }.onSuccess { nativePorts[persistentSensorId] = rebuilt }
             .onFailure { Log.w(TAG, "CT3 replay failed: ${it.message}; keeping the current state") }
     }
@@ -159,8 +158,7 @@ object AnytimeAlgorithm {
         fromId: Int,
         qr: AnytimeQrCalibration,
         family: AnytimeConstants.FamilyEntry,
-        lastReferenceBgMgdlTimes10: Int,
-        lastReferenceBgGlucoseId: Int,
+        references: List<AnytimeReferenceCalibrationRecord>,
     ): Map<Int, Result> = runCatching {
         val previous = historyPorts[persistentSensorId]?.takeIf { port ->
             port.previousGlucoseId < fromId &&
@@ -169,7 +167,7 @@ object AnytimeAlgorithm {
         val port = previous ?: NativePort().also { historyPorts[persistentSensorId] = it }
         val fedThrough = port.previousGlucoseId
         records.filter { it.glucoseId > fedThrough }
-            .map { stepCt3(port, it, qr, family, lastReferenceBgMgdlTimes10, lastReferenceBgGlucoseId) }
+            .map { stepCt3(port, it, qr, family, references) }
             .filter { it.glucoseId >= fromId }
             .associateBy { it.glucoseId }
     }.getOrElse {
@@ -198,15 +196,17 @@ object AnytimeAlgorithm {
         record: AnytimeRawRecord,
         calibration: AnytimeQrCalibration,
         family: AnytimeConstants.FamilyEntry,
-        lastReferenceBgMgdlTimes10: Int,
-        lastReferenceBgGlucoseId: Int,
+        references: List<AnytimeReferenceCalibrationRecord>,
     ): Result {
         val rawMgdl = computeLinear(record, calibration.k, calibration.r, family, calibration.voltageFlag).rawMgdl
         // Once per fingerstick: the port takes the reference as this record's glucose, so
         // attached to every later record as well it would pin the output to that value.
-        val attachReference = port.attachedReferenceId != lastReferenceBgGlucoseId &&
-            shouldAttachReferenceBg(record.glucoseId, lastReferenceBgGlucoseId, lastReferenceBgMgdlTimes10)
-        val input = AnytimeNativeInput().apply {
+        // One applied before goes on the same record again, or a replay ends up elsewhere.
+        val due = references.lastOrNull {
+            it.targetGlucoseId !in port.usedReferences && record.glucoseId >= it.appliedGlucoseId &&
+                shouldAttachReferenceBg(record.glucoseId, it.targetGlucoseId, it.referenceMgdlTimes10)
+        }
+        fun input(reference: AnytimeReferenceCalibrationRecord?) = AnytimeNativeInput().apply {
             glucoseId = record.glucoseId
             iw = record.iwNa
             ib = record.ibNa
@@ -214,12 +214,17 @@ object AnytimeAlgorithm {
             k0 = calibration.k
             r = calibration.r
             // Matches the JNI path: only the fingerstick fields are attached.
-            flags = if (attachReference) 0x80 else 0
-            newBgValue = if (attachReference) lastReferenceBgMgdlTimes10 / 10f else 0f
+            flags = if (reference != null) 0x80 else 0
+            newBgValue = if (reference != null) reference.referenceMgdlTimes10 / 10f else 0f
         }
-        val out = AnytimeNativeAlgorithm.process(input, port.state, port.previousGlucoseId)
+        // Set at the floor, a fingerstick turns "low" into a steady, normal-looking value.
+        val reference = due?.takeIf {
+            AnytimeNativeAlgorithm.process(input(null), port.state.copy(), port.previousGlucoseId)
+                .glucose > AnytimeConstants.CT3_NATIVE_MMOL_FLOOR
+        }
+        val out = AnytimeNativeAlgorithm.process(input(reference), port.state, port.previousGlucoseId)
         // It needs a settled trend, so after a signal error a later record within reach tries again.
-        if (out.referenceUsed) port.attachedReferenceId = lastReferenceBgGlucoseId
+        if (out.referenceUsed && reference != null) port.usedReferences[reference.targetGlucoseId] = record.glucoseId
         port.previousGlucoseId = record.glucoseId
         port.recordsFed++
 
@@ -325,6 +330,9 @@ object AnytimeAlgorithm {
          * (recent-tail-first), which would corrupt the calibrator's continuity.
          */
         advanceModelFallback: Boolean = false,
+        /** CT3: every fingerstick already applied, and the latest one. */
+        references: List<AnytimeReferenceCalibrationRecord> =
+            listOf(AnytimeReferenceCalibrationRecord(lastReferenceBgGlucoseId, lastReferenceBgMgdlTimes10)),
     ): Result {
         val k = qr?.k ?: 0f
         val r = qr?.r ?: 0f
@@ -351,8 +359,7 @@ object AnytimeAlgorithm {
                         record = record,
                         calibration = calibration,
                         family = family,
-                        lastReferenceBgMgdlTimes10 = lastReferenceBgMgdlTimes10,
-                        lastReferenceBgGlucoseId = lastReferenceBgGlucoseId,
+                        references = references,
                     )
                 }.onFailure { t ->
                     if (logNativeFallbackWarnings) {

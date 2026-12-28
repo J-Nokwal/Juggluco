@@ -192,7 +192,7 @@ class AnytimeAlgorithmTests {
         )
 
     private fun ct3CatchUp(sensor: String, before: Int) =
-        AnytimeAlgorithm.catchUpCt3(sensor, ct3Session.filter { it.glucoseId < before }, ct3Qr, ct3Family, 0, 0)
+        AnytimeAlgorithm.catchUpCt3(sensor, ct3Session.filter { it.glucoseId < before }, ct3Qr, ct3Family, emptyList())
 
     @Test
     fun aCt3JoinedMidSessionReadsLikeOneFollowedFromTheStart() {
@@ -219,7 +219,7 @@ class AnytimeAlgorithmTests {
     fun ct3HistoryDoesNotDependOnTheOrderItWasPulledIn() {
         val followed = ct3Session.map { ct3Live("ct3-order", it).mgdl }
         fun pull(known: List<AnytimeRawRecord>, from: Int) =
-            AnytimeAlgorithm.computeCt3History("ct3-pulled", known, from, ct3Qr, ct3Family, 0, 0)
+            AnytimeAlgorithm.computeCt3History("ct3-pulled", known, from, ct3Qr, ct3Family, emptyList())
         val tail = ct3Session.filter { it.glucoseId in 877..900 }
         assertEquals((877..900).toSet(), pull(tail, 877).keys)
 
@@ -258,11 +258,65 @@ class AnytimeAlgorithmTests {
         val waited = run("ct3-stick-waited", 608)
         assertEquals(0x10, waited[600].errorCode)
         assertEquals(140f, waited[611].mgdl, 1f)
-        assertTrue(AnytimeAlgorithm.hasUsedCt3Reference("ct3-stick-waited", 608))
+        assertEquals(611, AnytimeAlgorithm.ct3ReferenceUsedAt("ct3-stick-waited", 608))
 
         // Out of reach before the trend is back: not applied late, and not reported as applied.
         run("ct3-stick-lost", 602)
-        assertFalse(AnytimeAlgorithm.hasUsedCt3Reference("ct3-stick-lost", 602))
+        assertEquals(0, AnytimeAlgorithm.ct3ReferenceUsedAt("ct3-stick-lost", 602))
+    }
+
+    @Test
+    fun everyAppliedFingerstickIsReplayedNotOnlyTheLatest() {
+        val first = AnytimeReferenceCalibrationRecord(600, 1400)
+        val missed = AnytimeReferenceCalibrationRecord(690, 1300)
+        val known = (0..700).filter { it !in 690..694 }.map { ct3Record(it, 12f) }
+        fun live(sensor: String, record: AnytimeRawRecord, references: List<AnytimeReferenceCalibrationRecord>) =
+            AnytimeAlgorithm.compute(
+                record, ct3Qr, ct3Family, "SN9900000001", sampleTimeMs = 0L,
+                persistentSensorId = sensor, advanceModelFallback = true, references = references,
+            ).mgdl
+
+        val uninterrupted = known.map { live("ct3-refs", it, if (it.glucoseId < 690) listOf(first) else listOf(first, missed)) }
+        assertEquals(140f, uninterrupted.last(), 0f)
+        assertEquals(600, AnytimeAlgorithm.ct3ReferenceUsedAt("ct3-refs", 600))
+        assertEquals("its records never came", 0, AnytimeAlgorithm.ct3ReferenceUsedAt("ct3-refs", 690))
+
+        val saved = listOf(first.copy(appliedGlucoseId = 600), missed)
+        AnytimeAlgorithm.catchUpCt3("ct3-refs-restored", known.dropLast(1), ct3Qr, ct3Family, saved)
+        assertEquals(140f, live("ct3-refs-restored", known.last(), saved), 0f)
+        val history = AnytimeAlgorithm.computeCt3History("ct3-refs-history", known, 677, ct3Qr, ct3Family, saved)
+        assertEquals(140f, history.getValue(700).mgdl, 0f)
+    }
+
+    @Test
+    fun aReplayUsesAFingerstickOnTheRecordThatFirstUsedIt() {
+        // Record 600 was missing at first, so 601 used it. By now 600 has been pulled as well.
+        val applied = listOf(AnytimeReferenceCalibrationRecord(600, 1400, appliedGlucoseId = 601))
+        AnytimeAlgorithm.catchUpCt3("ct3-refs-late", (0..610).map { ct3Record(it, 12f) }, ct3Qr, ct3Family, applied)
+        assertEquals(601, AnytimeAlgorithm.ct3ReferenceUsedAt("ct3-refs-late", 600))
+    }
+
+    @Test
+    fun aFingerstickIsNotUsedWhileTheSignalIsAtTheFloor() {
+        val floored = (0..721).map { ct3Live("ct3-floored", ct3Record(it, 3f), 1200, 701) }
+        assertTrue(floored[700].atFloor)
+        floored.drop(701).forEach { assertEquals(31f, it.mgdl, 0f) }
+        assertEquals(0, AnytimeAlgorithm.ct3ReferenceUsedAt("ct3-floored", 701))
+
+        // The value alone does not tell: a slightly stronger signal really measures 31.
+        val measured = (0..700).map { ct3Live("ct3-low", ct3Record(it, 3.4f)) }.last()
+        assertEquals(31f, measured.mgdl, 0f)
+        assertFalse(measured.atFloor)
+    }
+
+    @Test
+    fun fingersticksThatWereNeverUsedMakeRoomBeforeAppliedOnes() {
+        val applied = AnytimeReferenceCalibrationRecord(500, 1400, acceptedAtMs = 1L, appliedGlucoseId = 500)
+        val unused = (1..13).map { AnytimeReferenceCalibrationRecord(600 + it, 1200, acceptedAtMs = 100L + it) }
+        val kept = (unused + applied).newestReferences()
+        assertEquals(12, kept.size)
+        assertEquals("the latest may still be used", 613, kept.first().targetGlucoseId)
+        assertEquals(applied, kept.last())
     }
 
     @Test

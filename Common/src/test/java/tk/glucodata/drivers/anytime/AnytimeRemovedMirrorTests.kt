@@ -332,11 +332,11 @@ class AnytimeRemovedMirrorTests {
 
     private val ct3Session = (0..700).map { AnytimeRawRecord(0, it, 12f, 12f, 33f, ByteArray(0)) }
 
-    private fun pull(target: AnytimeBleManager, reason: String, records: List<AnytimeRawRecord>) {
+    private fun pull(target: AnytimeBleManager, reason: String, records: List<AnytimeRawRecord>, push: Boolean = false) {
         setField(target, "historyBackfillReason", reason)
         AnytimeBleManager::class.java
             .getDeclaredMethod("processRawRecords", List::class.java, Boolean::class.javaPrimitiveType)
-            .apply { isAccessible = true }.invoke(target, records, false)
+            .apply { isAccessible = true }.invoke(target, records, push)
     }
 
     @Test
@@ -368,20 +368,129 @@ class AnytimeRemovedMirrorTests {
         assertTrue(AnytimeRegistry.loadCt3ProvisionalHistory(Applic.app, id).isEmpty())
     }
 
+    private fun finishBackfill(target: AnytimeBleManager, complete: Boolean) =
+        AnytimeBleManager::class.java.declaredMethods.single { it.name == "finishHistoryBackfill" }
+            .apply { isAccessible = true }.invoke(target, complete, false)
+
+    private fun pendingRepairs(id: String) = AnytimeRegistry.loadCt3ProvisionalHistory(Applic.app, id).size
+
     @Test
-    fun theFloorIsRecognisedFromAStoredValue() {
+    fun ct3HistoryIsNotRedoneBeforeEveryEarlierRecordIsKnown() {
         val id = "AABBCCDDEE09"
-        fun atFloor(mgdl: Float) = AnytimeRegistry.isCt3FloorValue(Applic.app, id, mgdl)
-        assertFalse("not an Anytime sensor", atFloor(31f))
-        AnytimeRegistry.saveDeviceName(Applic.app, id, "SN9900000001")
+        val ct3 = ct3Manager(id, "AA:BB:CC:DD:EE:09")
+        val stored = mutableListOf<List<Float>>()
+        try {
+            withRoomStore({ stored += it.toList() }) {
+                pull(ct3, "post-live-anchor(recent)", ct3Session.filter { it.glucoseId > 676 })
+                pull(ct3, "post-live-anchor(older-background)", ct3Session.filter { it.glucoseId < 100 })
+                finishBackfill(ct3, complete = false)
+                assertEquals("nothing rewritten from 0-99 alone", 2, stored.size)
+                assertEquals(24, pendingRepairs(id))
 
-        // Without a factory code the simple formula stops at 2.2 mmol/L.
-        assertTrue(atFloor(39.6f))
-        assertFalse(atFloor(41f))
+                pull(ct3, "post-reset(reconnect)", ct3Session.filter { it.glucoseId in 100..676 })
+                finishBackfill(ct3, complete = true)
+            }
+        } finally {
+            quit(ct3)
+        }
+        assertEquals(24, stored.last().size)
+        stored.last().forEach { assertEquals(113f, it, 3f) }
+        assertEquals(0, pendingRepairs(id))
+    }
 
-        AnytimeRegistry.saveQrContent(Applic.app, id, "B120900000000128070X9")
-        assertTrue(atFloor(31f))
-        assertFalse(atFloor(39.6f))
+    @Test
+    fun aLiveReadingStoredBeforeTheHistoryWasLoadedIsCorrected() {
+        val id = "AABBCCDDEE0F"
+        val ct3 = ct3Manager(id, "AA:BB:CC:DD:EE:0F")
+        val rows = java.util.TreeMap<Long, Float>()
+        try {
+            withRoomStore({}, onRows = { at, mgdl -> at.forEachIndexed { i, ms -> rows[ms] = mgdl[i] } }) {
+                pull(ct3, "", listOf(ct3Session[700]), push = true)
+                val (liveAt, first) = rows.entries.single().toPair()
+                assertEquals(160f, first, 1f)
+                assertEquals(1, pendingRepairs(id))
+
+                pull(ct3, "post-live-anchor(recent)", ct3Session.filter { it.glucoseId in 677..699 })
+                pull(ct3, "post-live-anchor(older-background)", ct3Session.filter { it.glucoseId <= 676 })
+                finishBackfill(ct3, complete = true)
+
+                assertEquals(113f, rows.getValue(liveAt), 3f)
+                assertEquals("replaced, not added", 1, rows.keys.count { kotlin.math.abs(it - liveAt) < 60_000L })
+            }
+        } finally {
+            quit(ct3)
+        }
+        assertEquals(0, pendingRepairs(id))
+    }
+
+    @Test
+    fun aRepairThatCouldNotBeStoredIsMadeUpForByTheNextReading() {
+        val id = "AABBCCDDEE0C"
+        val ct3 = ct3Manager(id, "AA:BB:CC:DD:EE:0C")
+        val stored = mutableListOf<List<Float>>()
+        var roomWorks = true
+        try {
+            withRoomStore({ if (roomWorks) stored += it.toList() }, accepts = { roomWorks }) {
+                pull(ct3, "post-live-anchor(recent)", ct3Session.filter { it.glucoseId > 676 })
+                pull(ct3, "post-live-anchor(older-background)", ct3Session.filter { it.glucoseId <= 676 })
+                roomWorks = false
+                finishBackfill(ct3, complete = true)
+                assertEquals(2, stored.size)
+                assertEquals(24, pendingRepairs(id))
+
+                roomWorks = true
+                pull(ct3, "", listOf(ct3Session.last().copy(glucoseId = 701)), push = true)
+            }
+        } finally {
+            quit(ct3)
+        }
+        val redone = stored.last { it.size == 24 }
+        redone.forEach { assertEquals(113f, it, 3f) }
+        assertEquals(0, pendingRepairs(id))
+    }
+
+    @Test
+    fun aStockValueSurvivesAChangeOfUnitAndARestart() {
+        val id = "AABBCCDDEE10"
+        val before = ct3Manager(id, "AA:BB:CC:DD:EE:10")
+        val at = System.currentTimeMillis()
+        try {
+            withRoomStore({}) { pull(before, "post-reset(reconnect)", ct3Session) }
+            Applic.unit = 1
+            persistState(before)
+            quit(before)
+            forgetStockReadings()
+            quit(AnytimeBleManager(id, 0L).also { it.restoreFromPersistence(Applic.app) })
+            assertEquals(113f / 18.0182f, tk.glucodata.IntegratedStockBaseline.stockAt(id, at), 0.05f)
+        } finally {
+            Applic.unit = 0
+        }
+    }
+
+    private fun forgetStockReadings() {
+        val memory = tk.glucodata.IntegratedStockBaseline::class.java.getDeclaredField("byKey")
+            .apply { isAccessible = true }.get(null) as MutableMap<*, *>
+        memory.clear()
+    }
+
+    @Test
+    fun whetherAReadingWasAtTheFloorIsStillKnownAfterARestart() {
+        // Both are stored as 31 mg/dL. 3.0 nA is below what can be measured, 3.4 nA is not.
+        for ((id, nA, floored) in listOf(Triple("AABBCCDDEE0D", 3f, true), Triple("AABBCCDDEE0E", 3.4f, false))) {
+            val before = ct3Manager(id, id.chunked(2).joinToString(":"))
+            val at = System.currentTimeMillis()
+            withRoomStore({}) {
+                pull(before, "post-reset(reconnect)", ct3Session.map { it.copy(iwNa = nA, ibNa = nA) })
+            }
+            quit(before)
+            forgetStockReadings()
+
+            quit(AnytimeBleManager(id, 0L).also { it.restoreFromPersistence(Applic.app) })
+
+            assertEquals("$nA nA", floored, tk.glucodata.IntegratedStockBaseline.isAtFloor(id, at))
+            val stock = tk.glucodata.IntegratedStockBaseline.stockAt(id, at)
+            if (floored) assertTrue(stock.isNaN()) else assertEquals(31f, stock, 0.1f)
+        }
     }
 
     @Test
@@ -462,7 +571,12 @@ class AnytimeRemovedMirrorTests {
         }
     }
 
-    private fun withRoomStore(onStore: (FloatArray) -> Unit, block: () -> Unit) {
+    private fun withRoomStore(
+        onStore: (FloatArray) -> Unit,
+        accepts: () -> Boolean = { true },
+        onRows: (LongArray, FloatArray) -> Unit = { _, _ -> },
+        block: () -> Unit,
+    ) {
         val field = HistoryRepositoryAccess::class.java.getDeclaredField("bridge").apply { isAccessible = true }
         val previousBridge = field.get(HistoryRepositoryAccess)
         val bridge = Proxy.newProxyInstance(
@@ -472,7 +586,8 @@ class AnytimeRemovedMirrorTests {
             check(method.name == "storeHistoryBatchWithSourceBlocking")
             AnytimeMirrorTestNatives.events += "room"
             onStore(args[2] as FloatArray)
-            true
+            onRows(args[1] as LongArray, args[2] as FloatArray)
+            accepts()
         } as HistoryRepositoryBridge
         HistoryRepositoryAccess.register(bridge)
         try {
