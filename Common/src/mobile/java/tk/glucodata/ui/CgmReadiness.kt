@@ -1,9 +1,7 @@
-@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@file:OptIn(ExperimentalMaterial3Api::class)
 
 package tk.glucodata.ui
 
-import tk.glucodata.ui.components.IconButtonTooltip
-import androidx.compose.material3.IconButtonDefaults
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.AlarmManager
@@ -30,41 +28,27 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -79,8 +63,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -88,7 +73,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.NavController
-import tk.glucodata.ui.components.IconTile
 import tk.glucodata.Natives
 import tk.glucodata.R
 import tk.glucodata.SensorSourceResolver
@@ -97,8 +81,13 @@ import tk.glucodata.alerts.AlertType
 import tk.glucodata.alerts.CustomAlertRepository
 import tk.glucodata.alerts.FullScreenIntentReadiness
 import tk.glucodata.data.settings.FloatingSettingsRepository
+import tk.glucodata.ui.components.AdaptiveButtonRow
 import tk.glucodata.ui.components.AppScaffold
 import tk.glucodata.ui.components.AppTopBar
+import tk.glucodata.ui.components.CardPosition
+import tk.glucodata.ui.components.IconButtonTooltip
+import tk.glucodata.ui.components.SectionLabel
+import tk.glucodata.ui.components.cardShape
 import tk.glucodata.ui.components.scrollsUnderTopBar
 import tk.glucodata.ui.symbols.Symbols
 
@@ -108,10 +97,10 @@ private const val DISMISS_DASHBOARD = "dismiss_dashboard_signature"
 private const val DISMISS_SETUP = "dismiss_setup_signature"
 
 private enum class CgmReadinessStatus {
-    Ready,
     Critical,
     Warning,
     Advisory,
+    Ready,
     Manual
 }
 
@@ -150,9 +139,9 @@ private data class CgmReadinessItem(
 private data class CgmReadinessSnapshot(
     val items: List<CgmReadinessItem>
 ) {
+    // Keep dismissal signatures in check order, independent of presentation.
     val attentionItems: List<CgmReadinessItem> = items.filter { it.needsAttention && it.showInBanners }
     val criticalItems: List<CgmReadinessItem> = attentionItems.filter { it.status == CgmReadinessStatus.Critical }
-    val warningItems: List<CgmReadinessItem> = attentionItems.filter { it.status == CgmReadinessStatus.Warning }
     val signature: String = attentionItems.joinToString("|") { "${it.id}:${it.status.name}" }
     val criticalSignature: String = criticalItems.joinToString("|") { "${it.id}:${it.status.name}" }
 }
@@ -174,8 +163,8 @@ fun CgmReadinessScreen(navController: NavController) {
 
     RefreshReadinessOnResume { refreshTick++ }
 
+    val groups = remember(snapshot) { snapshot.items.groupBy { it.status }.toSortedMap() }
     AppScaffold(
-        contentWindowInsets = WindowInsets(0.dp),
         topBar = {
             AppTopBar(
                 title = stringResource(R.string.cgm_readiness_title),
@@ -195,21 +184,27 @@ fun CgmReadinessScreen(navController: NavController) {
     ) { padding ->
         LazyColumn(
             state = rememberLazyListState().scrollsUnderTopBar(),
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
+            modifier = Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item(key = "summary") {
-                CgmReadinessHero(snapshot = snapshot)
-            }
-
-            items(snapshot.items, key = { it.id }) { item ->
-                CgmReadinessDetailRow(
-                    item = item,
-                    onAction = { action -> actionHandler(action) }
-                )
+            groups.forEach { (status, checks) ->
+                item(key = status.name) {
+                    SectionLabel(
+                        text = stringResource(status.labelRes()),
+                        isError = status == CgmReadinessStatus.Critical,
+                        topPadding = if (status == groups.firstKey()) 0.dp else 24.dp,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                }
+                itemsIndexed(checks, key = { _, check -> check.id }) { index, check ->
+                    val position = when {
+                        checks.size == 1 -> CardPosition.SINGLE
+                        index == 0 -> CardPosition.TOP
+                        index == checks.lastIndex -> CardPosition.BOTTOM
+                        else -> CardPosition.MIDDLE
+                    }
+                    CgmReadinessDetailRow(check, position, actionHandler)
+                }
             }
         }
     }
@@ -244,10 +239,7 @@ fun SensorsCgmReadinessBanner(
         modifier = modifier
     ) {
         CgmReadinessSummaryCard(
-            title = stringResource(R.string.cgm_readiness_title),
-            snapshot = snapshot,
             items = items,
-            maxVisibleItems = 3,
             onDismiss = {
                 prefs.edit().dismissReadinessEverywhere(snapshot).apply()
                 dismissedSignature = snapshot.signature
@@ -287,17 +279,13 @@ fun DashboardCgmReadinessBanner(
         modifier = modifier
     ) {
         CgmReadinessSummaryCard(
-            title = stringResource(R.string.cgm_readiness_dashboard_title),
-            snapshot = snapshot,
             items = items,
-            maxVisibleItems = 3,
             onDismiss = {
                 prefs.edit().dismissReadinessEverywhere(snapshot).apply()
                 dismissedSignature = snapshot.criticalSignature
             },
             onOpenReadiness = onOpenReadiness,
             onAction = actionHandler,
-            elevated = true
         )
     }
 }
@@ -334,179 +322,88 @@ fun CgmReadinessSetupBanner(
         modifier = modifier
     ) {
         CgmReadinessSummaryCard(
-            title = stringResource(R.string.cgm_readiness_setup_title),
-            summaryText = stringResource(R.string.cgm_readiness_setup_body, items.size),
-            snapshot = snapshot,
             items = items,
-            maxVisibleItems = 2,
             onDismiss = {
                 prefs.edit().dismissReadinessEverywhere(snapshot).apply()
                 dismissedSignature = snapshot.signature
             },
             onOpenReadiness = onOpenReadiness,
             onAction = actionHandler,
-            elevated = true
         )
     }
 }
 
 @Composable
-private fun CgmReadinessHero(snapshot: CgmReadinessSnapshot) {
-    val criticalCount = snapshot.criticalItems.size
-    val attentionCount = snapshot.attentionItems.size
-    val ready = attentionCount == 0
-    val color = when {
-        criticalCount > 0 -> MaterialTheme.colorScheme.error
-        attentionCount > 0 -> MaterialTheme.colorScheme.tertiary
-        else -> MaterialTheme.colorScheme.primary
-    }
-
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
-        color = if (ready) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.56f)
-        } else {
-            color.copy(alpha = 0.12f)
-        },
-        border = BorderStroke(1.dp, color.copy(alpha = 0.24f))
-    ) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            StatusIconSurface(
-                icon = if (ready) Symbols.CheckCircleFilled else Symbols.SecurityFilled,
-                color = color
-            )
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = if (ready) {
-                        stringResource(R.string.cgm_readiness_ready_title)
-                    } else {
-                        stringResource(R.string.cgm_readiness_attention_title)
-                    },
-                    style = MaterialTheme.typography.titleLargeEmphasized,)
-                Text(
-                    text = if (ready) {
-                        stringResource(R.string.cgm_readiness_ready_body)
-                    } else {
-                        stringResource(R.string.cgm_readiness_attention_body, attentionCount)
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun CgmReadinessSummaryCard(
-    title: String,
-    summaryText: String? = null,
-    snapshot: CgmReadinessSnapshot,
     items: List<CgmReadinessItem>,
-    maxVisibleItems: Int,
     onDismiss: () -> Unit,
     onOpenReadiness: () -> Unit,
     onAction: (CgmReadinessAction) -> Unit,
-    elevated: Boolean = false
 ) {
-    val criticalCount = items.count { it.status == CgmReadinessStatus.Critical }
-    val warningCount = items.count { it.status == CgmReadinessStatus.Warning }
-    val attentionCount = items.size
-    val primaryColor = when {
-        criticalCount > 0 -> MaterialTheme.colorScheme.error
-        warningCount > 0 -> MaterialTheme.colorScheme.tertiary
-        else -> MaterialTheme.colorScheme.secondary
-    }
-    val topAction = items.firstNotNullOfOrNull { item ->
-        item.action?.let { action ->
-            action to (item.actionLabelRes ?: R.string.cgm_readiness_fix_action)
-        }
-    }
-    val visibleItems = items.take(maxVisibleItems)
-    val supportingColor = if (elevated) {
-        MaterialTheme.colorScheme.onErrorContainer
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
+    // Keep the quick action tied to the issue being described, even with several checks pending.
+    val issue = items.minByOrNull { it.status } ?: return
+    val dismiss = stringResource(R.string.cgm_readiness_dismiss_action)
+    val review = if (items.size == 1) stringResource(R.string.cgm_readiness_review_action)
+        else stringResource(R.string.cgm_readiness_review_count, items.size)
+    val colors = MaterialTheme.colorScheme
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        color = if (elevated) {
-            MaterialTheme.colorScheme.errorContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        },
-        border = if (elevated) {
-            null
-        } else {
-            BorderStroke(1.dp, primaryColor.copy(alpha = 0.24f))
-        },
-        shadowElevation = if (elevated) 1.dp else 0.dp
+        color = colors.surfaceContainerHigh,
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.Top) {
-                StatusIconSurface(
-                    icon = if (criticalCount > 0) Symbols.Error else Symbols.WarningAmberFilled,
-                    color = primaryColor
-                )
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleMediumEmphasized,
-                            modifier = Modifier.weight(1f)
-                        )
-//                        CgmReadinessCountChip(snapshot = snapshot, items = items)
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = summaryText ?: stringResource(R.string.cgm_readiness_summary_body, attentionCount),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = supportingColor
-                    )
-                }
-                IconButtonTooltip(stringResource(R.string.cgm_readiness_dismiss_action)) {
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(36.dp), shapes = IconButtonDefaults.shapes()) {
-                        Icon(
-                            Symbols.CloseFilled,
-                            contentDescription = stringResource(R.string.cgm_readiness_dismiss_action),
-                            tint = supportingColor
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(12.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                visibleItems.forEach { item ->
-                    CgmReadinessCompactIssue(item)
-                }
-            }
-
-            Spacer(Modifier.height(12.dp))
-            FlowRow(
+        Column(Modifier.padding(top = 4.dp, bottom = 12.dp)) {
+            Row(
+                modifier = Modifier.padding(start = 16.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                topAction?.let { (action, labelRes) ->
-                    Button(
-                        onClick = { onAction(action) },
-                        colors = ButtonDefaults.buttonColors(containerColor = primaryColor),
-                        shapes = ButtonDefaults.shapes(),
-                        contentPadding = ButtonDefaults.ContentPadding
-                    ) {
-                        Text(stringResource(labelRes))
+                Icon(
+                    imageVector = when (issue.status) {
+                        CgmReadinessStatus.Critical -> Symbols.ErrorFilled
+                        CgmReadinessStatus.Warning -> Symbols.WarningAmberFilled
+                        else -> Symbols.InfoFilled
+                    },
+                    contentDescription = stringResource(issue.status.labelRes()),
+                    tint = issue.status.statusColor(),
+                )
+                Text(
+                    text = stringResource(issue.titleRes),
+                    style = MaterialTheme.typography.titleMediumEmphasized,
+                    modifier = Modifier.weight(1f).semantics { heading() },
+                )
+                IconButtonTooltip(dismiss) {
+                    IconButton(onClick = onDismiss, shapes = IconButtonDefaults.shapes()) {
+                        Icon(Symbols.CloseFilled, contentDescription = dismiss, tint = colors.onSurfaceVariant)
                     }
                 }
-                OutlinedButton(onClick = onOpenReadiness, shapes = ButtonDefaults.shapes(), contentPadding = ButtonDefaults.ContentPadding) {
-                    Text(stringResource(R.string.cgm_readiness_review_action))
+            }
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = stringResource(issue.detailRes),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant,
+                )
+                AdaptiveButtonRow {
+                    if (issue.action != null && issue.actionLabelRes != null) {
+                        FilledTonalButton(
+                            onClick = { onAction(issue.action) },
+                            shapes = ButtonDefaults.shapes(),
+                        ) {
+                            Text(stringResource(issue.actionLabelRes), textAlign = TextAlign.Center)
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = onOpenReadiness,
+                        shapes = ButtonDefaults.shapes(),
+                        border = BorderStroke(1.dp, colors.outline),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.onSurface),
+                    ) {
+                        Text(review, textAlign = TextAlign.Center)
+                    }
                 }
             }
         }
@@ -516,46 +413,49 @@ private fun CgmReadinessSummaryCard(
 @Composable
 private fun CgmReadinessDetailRow(
     item: CgmReadinessItem,
-    onAction: (CgmReadinessAction) -> Unit
+    position: CardPosition,
+    onAction: (CgmReadinessAction) -> Unit,
 ) {
-    val color = item.status.statusColor()
+    val ready = item.status == CgmReadinessStatus.Ready
     Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth().padding(
+            top = if (position == CardPosition.MIDDLE || position == CardPosition.BOTTOM) 2.dp else 0.dp
+        ),
+        shape = cardShape(position),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, color.copy(alpha = 0.18f))
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.Top
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = if (ready) Alignment.CenterVertically else Alignment.Top,
         ) {
-            StatusIconSurface(icon = item.icon, color = color)
-            Spacer(Modifier.width(12.dp))
+            Icon(
+                imageVector = if (ready) Symbols.CheckCircleFilled else item.icon,
+                contentDescription = null,
+                tint = item.status.statusColor(),
+            )
             Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                if (ready) {
+                    Text(stringResource(item.detailRes), style = MaterialTheme.typography.bodyMedium)
+                } else {
                     Text(
                         text = stringResource(item.titleRes),
                         style = MaterialTheme.typography.titleMediumEmphasized,
-                        modifier = Modifier.weight(1f)
                     )
-                    CgmStatusChip(status = item.status)
+                    Text(
+                        text = stringResource(item.detailRes),
+                        modifier = Modifier.padding(top = 4.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = stringResource(item.detailRes),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
                 if (item.action != null && item.actionLabelRes != null) {
-                    Spacer(Modifier.height(12.dp))
-                    FilledTonalButton(onClick = { onAction(item.action) }, shapes = ButtonDefaults.shapes(), contentPadding = ButtonDefaults.ContentPadding) {
-                        Text(stringResource(item.actionLabelRes))
-                        Spacer(Modifier.width(8.dp))
-                        Icon(
-                            Symbols.OpenInNewFilled,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
+                    FilledTonalButton(
+                        onClick = { onAction(item.action) },
+                        modifier = Modifier.padding(top = 8.dp),
+                        shapes = ButtonDefaults.shapes(),
+                    ) {
+                        Text(stringResource(item.actionLabelRes), textAlign = TextAlign.Center)
                     }
                 }
             }
@@ -564,105 +464,12 @@ private fun CgmReadinessDetailRow(
 }
 
 @Composable
-private fun CgmReadinessCompactIssue(item: CgmReadinessItem) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(8.dp)
-                .padding(1.dp)
-        ) {
-            Surface(
-                modifier = Modifier.fillMaxSize(),
-                shape = CircleShape,
-                color = item.status.statusColor()
-            ) {}
-        }
-        Spacer(Modifier.width(8.dp))
-        Text(
-            text = stringResource(item.titleRes),
-            style = MaterialTheme.typography.bodyMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
-        CgmStatusChip(status = item.status, compact = true)
-    }
-}
-
-@Composable
-private fun CgmReadinessCountChip(
-    snapshot: CgmReadinessSnapshot,
-    items: List<CgmReadinessItem>
-) {
-    val label = when {
-        snapshot.criticalItems.isNotEmpty() -> {
-            stringResource(R.string.cgm_readiness_critical_count, snapshot.criticalItems.size)
-        }
-        items.any { it.status == CgmReadinessStatus.Warning } -> {
-            stringResource(R.string.cgm_readiness_warning_count, items.count { it.status == CgmReadinessStatus.Warning })
-        }
-        else -> stringResource(R.string.cgm_readiness_attention_count, items.size)
-    }
-    val color = when {
-        snapshot.criticalItems.isNotEmpty() -> MaterialTheme.colorScheme.error
-        items.any { it.status == CgmReadinessStatus.Warning } -> MaterialTheme.colorScheme.tertiary
-        else -> MaterialTheme.colorScheme.secondary
-    }
-    Surface(
-        shape = CircleShape,
-        color = color.copy(alpha = 0.12f),
-        contentColor = color
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-        )
-    }
-}
-
-@Composable
-private fun CgmStatusChip(
-    status: CgmReadinessStatus,
-    compact: Boolean = false
-) {
-    val color = status.statusColor()
-    Surface(
-        shape = CircleShape,
-        color = color.copy(alpha = if (status == CgmReadinessStatus.Ready) 0.14f else 0.12f),
-        contentColor = color
-    ) {
-        Text(
-            text = stringResource(status.labelRes()),
-            style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
-            modifier = Modifier.padding(
-                horizontal = if (compact) 8.dp else 12.dp,
-                vertical = if (compact) 4.dp else 4.dp
-            )
-        )
-    }
-}
-
-@Composable
-private fun StatusIconSurface(
-    icon: ImageVector,
-    color: Color
-) {
-    IconTile(icon = icon, tint = color)
-}
-
-@Composable
-private fun CgmReadinessStatus.statusColor(): Color {
-    return when (this) {
-        CgmReadinessStatus.Ready -> MaterialTheme.colorScheme.primary
-        CgmReadinessStatus.Critical -> MaterialTheme.colorScheme.error
-        CgmReadinessStatus.Warning -> MaterialTheme.colorScheme.tertiary
-        CgmReadinessStatus.Advisory -> MaterialTheme.colorScheme.secondary
-        CgmReadinessStatus.Manual -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
+private fun CgmReadinessStatus.statusColor(): Color = when (this) {
+    CgmReadinessStatus.Ready -> StatusPalette.success()
+    CgmReadinessStatus.Critical -> MaterialTheme.colorScheme.error
+    CgmReadinessStatus.Warning -> StatusPalette.warning()
+    CgmReadinessStatus.Advisory -> MaterialTheme.colorScheme.secondary
+    CgmReadinessStatus.Manual -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 
 private fun CgmReadinessStatus.labelRes(): Int {
@@ -750,7 +557,8 @@ private fun ClearDismissalWhenReady(
 private fun buildCgmReadinessSnapshot(
     context: Context,
     includeLibreNfc: Boolean = false
-): CgmReadinessSnapshot {    val appContext = context.applicationContext
+): CgmReadinessSnapshot {
+    val appContext = context.applicationContext
     val shouldCheckNfc = includeLibreNfc || hasActiveLibreSensor()
     return CgmReadinessSnapshot(
         listOf(
@@ -814,7 +622,7 @@ private fun bluetoothItem(context: Context): CgmReadinessItem? {
     val ready = adapter?.isEnabled == true
     return CgmReadinessItem(
         id = "bluetooth",
-        titleRes = R.string.cgm_readiness_bluetooth_title,
+        titleRes = R.string.status_bluetooth_off,
         detailRes = if (ready) {
             R.string.cgm_readiness_bluetooth_ready_detail
         } else {
@@ -881,7 +689,7 @@ private fun notificationPermissionItem(context: Context): CgmReadinessItem? {
     ) == PackageManager.PERMISSION_GRANTED
     return CgmReadinessItem(
         id = "notification_permission",
-        titleRes = R.string.cgm_readiness_notification_permission_title,
+        titleRes = R.string.cgm_readiness_notifications_off,
         detailRes = if (ready) {
             R.string.cgm_readiness_notification_permission_ready_detail
         } else {
@@ -904,11 +712,11 @@ private fun appNotificationItem(context: Context): CgmReadinessItem? {
     val ready = NotificationManagerCompat.from(context).areNotificationsEnabled()
     return CgmReadinessItem(
         id = "notifications",
-        titleRes = R.string.cgm_readiness_notifications_title,
+        titleRes = R.string.cgm_readiness_notifications_off,
         detailRes = if (ready) {
             R.string.cgm_readiness_notifications_ready_detail
         } else {
-            R.string.cgm_readiness_notifications_detail
+            R.string.cgm_readiness_notification_permission_detail
         },
         status = if (ready) CgmReadinessStatus.Ready else CgmReadinessStatus.Critical,
         icon = Symbols.NotificationsActiveFilled,
@@ -973,7 +781,7 @@ private fun batteryOptimizationItem(context: Context): CgmReadinessItem? {
     val ready = pm?.isIgnoringBatteryOptimizations(context.packageName) == true
     return CgmReadinessItem(
         id = "battery_optimization",
-        titleRes = R.string.cgm_readiness_battery_title,
+        titleRes = R.string.cgm_readiness_battery_restricted,
         detailRes = if (ready) {
             R.string.cgm_readiness_battery_ready_detail
         } else {
