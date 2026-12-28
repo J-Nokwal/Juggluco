@@ -73,6 +73,27 @@ class AnytimeNativeCt3Tests {
         assertTrue("glucose stays at the 1.7 floor", out[0] > 20f)
     }
 
+    /** 240 samples fill the statistics ring; a sensor runs for thousands. */
+    @Test
+    fun keepsComputingAfterTheStatisticsRingIsFull() {
+        val state = AnytimeNativeState()
+        val out = (0 until 7000).map { id ->
+            AnytimeNativeAlgorithm.process(
+                AnytimeNativeInput().apply {
+                    glucoseId = id
+                    iw = 10f + 3f * sin(id / 40.0f)
+                    ib = iw
+                    temperatureC = 33f
+                    k0 = 1.28f
+                    r = 0.7f
+                },
+                state,
+                id - 1,
+            )
+        }
+        assertTrue(out.all { it.errorCode == 0 && it.glucose in 1.7f..27.8f })
+    }
+
     @Test
     fun stateEncodeDecodeRoundTrips() {
         val state = AnytimeNativeState()

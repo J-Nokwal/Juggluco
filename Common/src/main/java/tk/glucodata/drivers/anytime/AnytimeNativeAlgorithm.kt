@@ -396,8 +396,11 @@ object AnytimeNativeAlgorithm {
             mean10 = sum10 / 10f
             meanAll = 0f
         }
-        g.setGi(G_COUNT, count0 + 1)
-        postStats(g, iw, k0, count0 + 1, meanAll, mean15, mean10)
+        // The ring holds 240 samples and then shifts, so that is also where the count stops:
+        // past it postStats would read beyond the ring and, from sample 262, throw.
+        val count = minOf(count0 + 1, 240)
+        g.setGi(G_COUNT, count)
+        postStats(g, iw, k0, count, meanAll, mean15, mean10)
     }
 
     /** The tail of SUTC_SD_GE3_PD5: variance loop + the 10-sample moving average ring. */
