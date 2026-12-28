@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
@@ -193,6 +194,37 @@ fun DisclosingSwitchCard(
                 }
             }
         }
+    }
+}
+
+/** A category or status heading on the page, above the entire group of cards. */
+@Composable
+internal fun IconSectionHeader(
+    title: String,
+    icon: ImageVector,
+    color: Color = MaterialTheme.colorScheme.primary,
+    searchAnchor: String? = null,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .settingsSearchAnchor(searchAnchor, RoundedCornerShape(12.dp))
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .semantics(mergeDescendants = true) { heading() },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = color,
+            modifier = Modifier.size(20.dp)
+        )
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = color,
+        )
     }
 }
 

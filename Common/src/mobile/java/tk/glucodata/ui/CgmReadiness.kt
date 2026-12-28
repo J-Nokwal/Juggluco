@@ -31,14 +31,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -62,10 +57,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -74,6 +74,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -97,6 +98,7 @@ import tk.glucodata.ui.components.CardPosition
 import tk.glucodata.ui.components.DeviceCardDefaults
 import tk.glucodata.ui.components.IconButtonTooltip
 import tk.glucodata.ui.components.cardShape
+import tk.glucodata.ui.components.IconSectionHeader
 import tk.glucodata.ui.components.scrollsUnderTopBar
 import tk.glucodata.ui.symbols.Symbols
 import tk.glucodata.ui.util.readableOn
@@ -346,13 +348,16 @@ private fun CgmReadinessSummaryCard(
     val colors = MaterialTheme.colorScheme
     val accent = issue.status.statusColor()
     val container = issue.status.containerColor()
+    val illustration = rememberVectorPainter(issue.action.illustration())
+    val ink = accent.copy(alpha = 0.12f)
+    val illustrated = ink.compositeOver(container)
     val foreground = when (issue.status) {
         CgmReadinessStatus.Critical -> colors.onErrorContainer
         CgmReadinessStatus.Warning -> colors.onSurface
         else -> colors.onSecondaryContainer
-    }.readableOn(container, colors.onSurface)
-    val supporting = colors.onSurfaceVariant.readableOn(container, foreground)
-    val actionColor = accent.semanticReadableOn(container, minRatio = 3f)
+    }.readableOn(container, colors.onSurface, otherBackground = illustrated)
+    val supporting = colors.onSurfaceVariant.readableOn(container, foreground, otherBackground = illustrated)
+    val actionColor = accent.semanticReadableOn(container, minRatio = 3f, otherBackground = illustrated)
     val onActionColor = when (issue.status) {
         CgmReadinessStatus.Critical -> colors.onError
         CgmReadinessStatus.Warning -> colors.surface
@@ -364,46 +369,34 @@ private fun CgmReadinessSummaryCard(
         shape = DeviceCardDefaults.Shape,
         color = container,
     ) {
-        Column(Modifier.padding(top = 4.dp, bottom = 12.dp)) {
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                // Give the text the illustration's space on narrow screens and at large font scales.
-                val showArt = maxWidth >= 160.dp + 192.dp * LocalDensity.current.fontScale
-                val severity = stringResource(issue.status.labelRes())
-                if (showArt) {
-                    // Let the card crop the illustration without making it determine the banner height.
-                    Icon(
-                        imageVector = issue.action.illustration(),
-                        contentDescription = null,
-                        tint = accent.copy(alpha = 0.22f),
-                        modifier = Modifier.matchParentSize()
-                            .wrapContentSize(Alignment.TopEnd, unbounded = true)
-                            .offset(x = (-36).dp, y = (-16).dp)
-                            .size(120.dp)
-                            .rotate(16f),
-                    )
+        Column(
+            modifier = Modifier.drawBehind {
+                // Crop to the full surface, independently of text wrapping and button placement.
+                val side = size.maxDimension * 0.75f
+                val direction = if (layoutDirection == LayoutDirection.Ltr) 1f else -1f
+                val pivot = center + Offset(direction * size.width * 0.15f, -size.height * 0.18f)
+                withTransform({
+                    rotate(-28f * direction, pivot)
+                    translate(pivot.x - side / 2, pivot.y - side / 2)
+                }) {
+                    with(illustration) { draw(Size(side, side), colorFilter = ColorFilter.tint(ink)) }
                 }
+            }.padding(top = 4.dp, bottom = 12.dp),
+        ) {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val largeTitle = maxWidth >= 64.dp + 192.dp * LocalDensity.current.fontScale
+                val severity = stringResource(issue.status.labelRes())
                 Row(modifier = Modifier.padding(start = 16.dp, end = 4.dp)) {
-                    Column(
-                        Modifier.weight(1f).padding(top = 12.dp, end = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(
-                            text = stringResource(issue.titleRes),
-                            style = if (showArt) MaterialTheme.typography.titleLargeEmphasized
-                                else MaterialTheme.typography.titleMediumEmphasized,
-                            color = foreground,
-                            modifier = Modifier.semantics {
-                                heading()
-                                stateDescription = severity
-                            },
-                        )
-                        Text(
-                            text = stringResource(issue.detailRes),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = supporting,
-                        )
-                    }
-                    if (showArt) Spacer(Modifier.width(80.dp))
+                    Text(
+                        text = stringResource(issue.titleRes),
+                        style = if (largeTitle) MaterialTheme.typography.titleLargeEmphasized
+                            else MaterialTheme.typography.titleMediumEmphasized,
+                        color = foreground,
+                        modifier = Modifier.weight(1f).padding(top = 12.dp, end = 12.dp).semantics {
+                            heading()
+                            stateDescription = severity
+                        },
+                    )
                     IconButtonTooltip(dismiss) {
                         IconButton(onClick = onDismiss, shapes = IconButtonDefaults.shapes()) {
                             Icon(Symbols.CloseFilled, contentDescription = dismiss, tint = supporting)
@@ -411,6 +404,12 @@ private fun CgmReadinessSummaryCard(
                     }
                 }
             }
+            Text(
+                text = stringResource(issue.detailRes),
+                style = MaterialTheme.typography.bodyLarge,
+                color = supporting,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
             AdaptiveButtonRow(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
                 if (issue.action != null && issue.actionLabelRes != null) {
                     FilledTonalButton(
@@ -439,7 +438,7 @@ private fun CgmReadinessSummaryCard(
 
 private fun CgmReadinessAction?.illustration(): ImageVector = when (this) {
     CgmReadinessAction.RequestNotificationPermission,
-    CgmReadinessAction.OpenNotificationSettings -> Symbols.NotificationsFilled
+    CgmReadinessAction.OpenNotificationSettings -> Symbols.NotificationsActiveFilled
     CgmReadinessAction.RequestBlePermissions,
     CgmReadinessAction.EnableBluetooth -> Symbols.BluetoothFilled
     CgmReadinessAction.OpenBatteryOptimization -> Symbols.BatterySaverFilled
@@ -466,48 +465,41 @@ private fun ReadinessGroup(
     val content = accent.semanticReadableOn(container, otherBackground = actionFill)
     val buttonColors = ButtonDefaults.filledTonalButtonColors(containerColor = actionFill, contentColor = content)
 
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        checks.forEachIndexed { index, check ->
-            val position = when {
-                checks.size == 1 -> CardPosition.SINGLE
-                index == 0 -> CardPosition.TOP
-                index == checks.lastIndex -> CardPosition.BOTTOM
-                else -> CardPosition.MIDDLE
-            }
-            Surface(
-                shape = cardShape(position, radius = 20.dp),
-                color = container,
-                contentColor = colors.onSurface,
-            ) {
-                val inset = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
-                if (status == CgmReadinessStatus.Ready) {
-                    val ready = stringResource(status.labelRes())
-                    Row(
-                        modifier = inset.semantics(mergeDescendants = true) { stateDescription = ready },
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(status.symbol(), contentDescription = null, tint = content)
-                        Text(stringResource(check.titleRes), style = MaterialTheme.typography.titleMedium)
-                    }
-                } else {
-                    Column(inset, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        if (index == 0) {
-                            Row(
-                                modifier = Modifier.semantics(mergeDescendants = true) { heading() },
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(status.symbol(), contentDescription = null, tint = content)
-                                Text(
-                                    stringResource(status.labelRes()),
-                                    style = MaterialTheme.typography.titleMediumEmphasized,
-                                    color = content,
-                                )
-                            }
+    Column {
+        if (status != CgmReadinessStatus.Ready) {
+            IconSectionHeader(
+                title = stringResource(status.labelRes()),
+                icon = status.symbol(),
+                color = accent.semanticReadableOn(colors.surface),
+            )
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            checks.forEachIndexed { index, check ->
+                val position = when {
+                    checks.size == 1 -> CardPosition.SINGLE
+                    index == 0 -> CardPosition.TOP
+                    index == checks.lastIndex -> CardPosition.BOTTOM
+                    else -> CardPosition.MIDDLE
+                }
+                Surface(
+                    shape = cardShape(position, radius = 20.dp),
+                    color = container,
+                    contentColor = colors.onSurface,
+                ) {
+                    val inset = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
+                    if (status == CgmReadinessStatus.Ready) {
+                        val ready = stringResource(status.labelRes())
+                        Row(
+                            modifier = inset.semantics(mergeDescendants = true) { stateDescription = ready },
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(status.symbol(), contentDescription = null, tint = content)
+                            Text(stringResource(check.titleRes), style = MaterialTheme.typography.titleMedium)
                         }
+                    } else {
                         AdaptiveTrailingRow(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = inset,
                             trailingContent = {
                                 if (check.action != null && check.actionLabelRes != null) {
                                     val actionLabel = stringResource(check.actionLabelRes)

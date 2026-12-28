@@ -161,7 +161,8 @@ Reach for these before building a surface by hand.
 | The label and value over a slider | `SliderHeader` + `SliderHeaderStyle`; `SettingsSlider` in a `SettingsControlsCard`; see Sliders | `components/SliderHeader.kt` |
 | A destructive row | `DangerItem` | same |
 | A thing the app is connected to (Clone link, meter) | `DeviceCard` + `DevicePauseButton`; see Device cards | `components/DeviceCard.kt` |
-| Group label | `SectionLabel` (24 above, 8 below) | same |
+| Plain settings group | `SectionLabel` (24 above, 8 below) | `components/SettingsComponents.kt` |
+| Category or status with a meaningful symbol, as in Alerts and System check | `IconSectionHeader` on the page background above the cards. Keep the 2dp gaps between the items in the group. | `components/SettingsComponents.kt` |
 | Leading icon of a row/card | `IconTile` | `components/IconTile.kt` |
 | A sensor family, shown as itself | `SensorArtTile` in a list, `SensorWizardHero` at the top of every wizard's main step; see Sensor art and wizard heroes | `components/SensorArt.kt`, `components/SensorHeroDrawings.kt`, `components/SensorArtTile.kt` |
 | 2–5 exclusive choices | `ConnectedButtonGroup` (material3 `ToggleButton`s, connected shapes) | `util/ConnectedButtonGroup.kt` |
