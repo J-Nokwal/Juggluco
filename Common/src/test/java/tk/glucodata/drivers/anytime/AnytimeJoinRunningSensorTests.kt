@@ -155,6 +155,7 @@ class AnytimeJoinRunningSensorTests {
         leaveAnEarlierSessionBehind()
         handshake(joinRunning = false)
         assertEquals(listOf(0x20), opcodes())
+        assertEquals("the code was the previous sensor's", "", AnytimeRegistry.loadQrContent(Applic.app, ID))
     }
 
     @Test

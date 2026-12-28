@@ -50,6 +50,9 @@ class AnytimeNativeOutput {
     var errorCode = 0
     var trend = 0
     var sdGlu = 0f
+
+    /** The fingerstick handed in with this record set the gain. An error on the record prevents that. */
+    var referenceUsed = false
 }
 
 /** Per-sensor state (`internalState`, param_5) + the vendor's shared statics. */
@@ -266,6 +269,7 @@ object AnytimeNativeAlgorithm {
         var tRefBits = g.i(S_T_REF)
         val t = g.f(S_T)
         var tempPath = true
+        var referenceTaken = false
 
         if (t <= 0.01f || ramp > 0 || input.glucoseId < previousGlucoseId - 1) {
             if (input.flags == 0x80 && g.i(S_STATUS) != 0) {
@@ -277,6 +281,7 @@ object AnytimeNativeAlgorithm {
                 g.setF(S_REF_MMOL, ref / 18f)
                 tRefBits = input.temperatureC.toRawBits()
                 ramp = 1
+                referenceTaken = true
             } else if (ramp > 0) {
                 ramp += 1
             } else {
@@ -311,8 +316,11 @@ object AnytimeNativeAlgorithm {
         g.setI(S_RAMP, ramp)
         g.setI(S_T_REF, tRefBits)
 
-        if (!errorIw(g, input.glucoseId)) algorithmBody(input, g)
         val out = AnytimeNativeOutput()
+        if (!errorIw(g, input.glucoseId)) {
+            algorithmBody(input, g)
+            out.referenceUsed = referenceTaken && g.i(S_ERROR) == 0
+        }
         writeOutput(g, out)
         return out
     }

@@ -79,7 +79,7 @@ object AnytimeAlgorithm {
         /** How many records this state has seen; 0 after a restore, where it is not known. */
         var recordsFed: Int = 0
 
-        /** Target id of the last fingerstick handed to the port, so that it is used once. */
+        /** Target id of the last fingerstick the port used, so that it is used once. */
         var attachedReferenceId: Int = 0
     }
 
@@ -108,6 +108,12 @@ object AnytimeAlgorithm {
         nativePorts.remove(persistentSensorId)
         historyPorts.remove(persistentSensorId)
     }
+
+    /** False while the CT3 port has not used the fingerstick for [targetGlucoseId], which it may never do. */
+    @JvmStatic
+    fun hasUsedCt3Reference(persistentSensorId: String, targetGlucoseId: Int): Boolean =
+        nativePorts[persistentSensorId]?.attachedReferenceId == targetGlucoseId ||
+            historyPorts[persistentSensorId]?.attachedReferenceId == targetGlucoseId
 
     /** True when glucose comes from the CT3 port, which needs the factory K/R. */
     @JvmStatic
@@ -200,7 +206,6 @@ object AnytimeAlgorithm {
         // attached to every later record as well it would pin the output to that value.
         val attachReference = port.attachedReferenceId != lastReferenceBgGlucoseId &&
             shouldAttachReferenceBg(record.glucoseId, lastReferenceBgGlucoseId, lastReferenceBgMgdlTimes10)
-        if (attachReference) port.attachedReferenceId = lastReferenceBgGlucoseId
         val input = AnytimeNativeInput().apply {
             glucoseId = record.glucoseId
             iw = record.iwNa
@@ -213,6 +218,8 @@ object AnytimeAlgorithm {
             newBgValue = if (attachReference) lastReferenceBgMgdlTimes10 / 10f else 0f
         }
         val out = AnytimeNativeAlgorithm.process(input, port.state, port.previousGlucoseId)
+        // It needs a settled trend, so after a signal error a later record within reach tries again.
+        if (out.referenceUsed) port.attachedReferenceId = lastReferenceBgGlucoseId
         port.previousGlucoseId = record.glucoseId
         port.recordsFed++
 

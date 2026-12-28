@@ -72,6 +72,20 @@ class AnytimeSetupQrTests {
     }
 
     @Test
+    fun aNewSensorNeedsItsOwnCodeAndAWornOneKeepsTheSavedCode() {
+        val context = RuntimeEnvironment.getApplication()
+        fun warns(scannedQr: String?, joinRunning: Boolean?) = warnsAboutMissingQr(context, added, scannedQr, joinRunning)
+        assertTrue("no code at all", warns(null, true))
+
+        AnytimeRegistry.saveQrContent(context, AnytimeConstants.canonicalSensorId(added.address), "B120900000000128070X9")
+
+        assertFalse(warns(null, true))
+        assertFalse(warns(null, null))
+        assertTrue("the saved code is the previous sensor's", warns(null, false))
+        assertFalse(warns("B120900000000135070X9", false))
+    }
+
+    @Test
     fun anSn99FamilySensorThisPhoneIsNotRunningIsAskedAbout() {
         val context = RuntimeEnvironment.getApplication()
         assertTrue(asksWhetherRunning(context, added))

@@ -52,6 +52,20 @@ class CalibrationArchiveTest {
     }
 
     @Test
+    fun aStoredFloorReadingCannotBeCalibratedAgainstAfterARestart() = runBlocking {
+        // Nothing in IntegratedStockBaseline: it only knows readings of the running process.
+        val context = RuntimeEnvironment.getApplication()
+        val ct3 = "AABBCCDDEE0B"
+        tk.glucodata.drivers.anytime.AnytimeRegistry.saveDeviceName(context, ct3, "SN9900000001")
+        tk.glucodata.drivers.anytime.AnytimeRegistry.saveQrContent(context, ct3, "B120900000000128070X9")
+        val at = 120 * 60_000L
+
+        assertFalse(CalibrationManager.addCalibration(at, 31f, 22f, 80f, sensorId = ct3))
+        assertTrue(CalibrationManager.isAtFloor(ct3, at, 1.7f, isMmol = true))
+        assertTrue(CalibrationManager.addCalibration(at, 90f, 90f, 100f, sensorId = ct3))
+    }
+
+    @Test
     fun aReadingAtTheSensorsFloorCannotBeCalibratedAgainst() = runBlocking {
         val floorAt = 60 * 60_000L
         tk.glucodata.IntegratedStockBaseline.recordFloor(serial, floorAt)

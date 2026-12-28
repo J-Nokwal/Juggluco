@@ -249,6 +249,23 @@ class AnytimeAlgorithmTests {
     }
 
     @Test
+    fun aFingerstickSoonAfterASignalErrorWaitsForTheTrendAndIsOnlyCalledUsedOnceItIs() {
+        fun run(sensor: String, target: Int) = (0..620).map { id ->
+            // Three records above 70 nA are a signal error (0x10) on the third; the trend is back at 610.
+            val iw = if (id in 598..600) 80f else 12f
+            ct3Live(sensor, ct3Record(id, iw), if (id >= target) 1400 else 0, if (id >= target) target else 0)
+        }
+        val waited = run("ct3-stick-waited", 608)
+        assertEquals(0x10, waited[600].errorCode)
+        assertEquals(140f, waited[611].mgdl, 1f)
+        assertTrue(AnytimeAlgorithm.hasUsedCt3Reference("ct3-stick-waited", 608))
+
+        // Out of reach before the trend is back: not applied late, and not reported as applied.
+        run("ct3-stick-lost", 602)
+        assertFalse(AnytimeAlgorithm.hasUsedCt3Reference("ct3-stick-lost", 602))
+    }
+
+    @Test
     fun aFingerstickIsNotAppliedToAMuchLaterRecord() {
         assertTrue(AnytimeAlgorithm.shouldAttachReferenceBg(3729, 3725, 1080))
         assertFalse(AnytimeAlgorithm.shouldAttachReferenceBg(3730, 3725, 1080))

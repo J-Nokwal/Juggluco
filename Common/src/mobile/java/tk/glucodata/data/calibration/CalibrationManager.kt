@@ -1815,7 +1815,7 @@ object CalibrationManager {
             isRawMode = isRawMode,
             sensorValueStock = sensorValueStock.takeIf { it.isFinite() && it > 0f } ?: 0f
         )
-        if (entity.anchorsOnFloor()) {
+        if (!isRawMode && isAtFloor(resolvedSensorId, timestamp, sensorValue)) {
             Log.w(TAG, "Rejected calibration: $resolvedSensorId was at its floor at $timestamp")
             return false
         }
@@ -1829,8 +1829,13 @@ object CalibrationManager {
     }
 
     /** A reading pinned at the sensor's floor has no level, so an offset from it would shift every later one. */
-    private fun CalibrationEntity.anchorsOnFloor(): Boolean =
-        !isRawMode && tk.glucodata.IntegratedStockBaseline.isAtFloor(sensorId, timestamp)
+    fun isAtFloor(sensorId: String, timestamp: Long, autoValue: Float, isMmol: Boolean = Applic.unit == 1): Boolean =
+        tk.glucodata.IntegratedStockBaseline.isAtFloor(sensorId, timestamp) ||
+            tk.glucodata.drivers.anytime.AnytimeRegistry.isCt3FloorValue(
+                Applic.app,
+                sensorId,
+                if (isMmol) autoValue * tk.glucodata.ui.util.GlucoseFormatter.MGDL_PER_MMOL else autoValue,
+            )
 
     /** Caller keeps the manual/journal writes and this cleanup in one Room transaction. */
     private suspend fun removeJournalPointsShadowedByManual(sensorIds: Set<String>) {
@@ -1855,8 +1860,7 @@ object CalibrationManager {
      * stored history writes dozens — and running the per-point path for each
      * would reload the table and re-push the mirror profile every time.
      */
-    suspend fun applyJournalCalibrationPlan(requested: JournalCalibrationPolicy.Plan, reason: String) {
-        val plan = requested.copy(inserts = requested.inserts.filterNot { it.anchorsOnFloor() })
+    suspend fun applyJournalCalibrationPlan(plan: JournalCalibrationPolicy.Plan, reason: String) {
         if (plan.isEmpty) return
         if (!ensureInitialized()) return
         database.withTransaction {

@@ -242,6 +242,7 @@ object JournalCalibrationSync {
                     history = history,
                     existing = calibrations,
                     sensorId = group.first(),
+                    isAtFloor = { lanes -> CalibrationManager.isAtFloor(group.first(), lanes.timestamp, lanes.autoValue, isMmol) },
                     isMmol = isMmol,
                     nowMillis = now,
                     matchesSensor = CalibrationManager::calibrationMatchesSensor,

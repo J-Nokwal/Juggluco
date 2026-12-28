@@ -118,7 +118,7 @@ fun AnytimeSetupWizard(
     var selectedLabel by remember { mutableStateOf("") }
     var qrCodeContent by remember { mutableStateOf("") }
     var showManualQrEntry by remember { mutableStateOf(false) }
-    var pendingWithoutQr by remember { mutableStateOf<AnytimeScanCandidate?>(null) }
+    var pendingWithoutQr by remember { mutableStateOf<Pair<AnytimeScanCandidate, Boolean?>?>(null) }
     var pendingRunning by remember { mutableStateOf<AnytimeScanCandidate?>(null) }
     var qrCardRequests by remember { mutableIntStateOf(0) }
     val qrValidation = validateAnytimeSetupQr(context, qrCodeContent)
@@ -175,8 +175,12 @@ fun AnytimeSetupWizard(
         }
     }
 
-    fun askOrAddDevice(candidate: AnytimeScanCandidate) {
-        if (asksWhetherRunning(context, candidate)) pendingRunning = candidate else addDevice(candidate)
+    fun warnOrAddDevice(candidate: AnytimeScanCandidate, joinRunning: Boolean?) {
+        if (warnsAboutMissingQr(context, candidate, qrValidation.normalizedQr, joinRunning)) {
+            pendingWithoutQr = candidate to joinRunning
+        } else {
+            addDevice(candidate, joinRunning)
+        }
     }
 
     pendingRunning?.let { candidate ->
@@ -184,12 +188,12 @@ fun AnytimeSetupWizard(
             onDismiss = { pendingRunning = null },
             onAnswer = { running ->
                 pendingRunning = null
-                addDevice(candidate, joinRunning = running)
+                warnOrAddDevice(candidate, joinRunning = running)
             },
         )
     }
 
-    pendingWithoutQr?.let { candidate ->
+    pendingWithoutQr?.let { (candidate, joinRunning) ->
         AnytimeMissingQrDialog(
             onDismiss = { pendingWithoutQr = null },
             onScanQr = {
@@ -198,7 +202,7 @@ fun AnytimeSetupWizard(
             },
             onContinue = {
                 pendingWithoutQr = null
-                askOrAddDevice(candidate)
+                addDevice(candidate, joinRunning)
             },
         )
     }
@@ -263,16 +267,8 @@ fun AnytimeSetupWizard(
                             ).show()
                             return@AnytimeScanStep
                         }
-                        val hasQr = qrValidation.normalizedQr != null ||
-                            AnytimeRegistry.loadQrContent(
-                                context,
-                                AnytimeConstants.canonicalSensorId(candidate.address),
-                            ).isNotBlank()
-                        if (!hasQr && AnytimeAlgorithm.isCt3Family(candidate.familyEntry)) {
-                            pendingWithoutQr = candidate
-                        } else {
-                            askOrAddDevice(candidate)
-                        }
+                        if (asksWhetherRunning(context, candidate)) pendingRunning = candidate
+                        else warnOrAddDevice(candidate, joinRunning = null)
                     }
                 )
                 AnytimeSetupStep.CONNECTING -> Box(
@@ -736,12 +732,22 @@ internal fun AnytimeQrNextStep(targets: List<AnytimeScanCandidate>, onUse: (Anyt
 }
 
 /** A sensor this phone is running is never restarted; the restart on init was seen on SN99, so ask for its family. */
-internal fun asksWhetherRunning(context: Context, candidate: AnytimeScanCandidate): Boolean {
-    val sensorId = AnytimeConstants.canonicalSensorId(candidate.address)
-    val name = AnytimeRegistry.bestDeviceName(context, sensorId, candidate.displayName)
-    return AnytimeConstants.resolveFamily(name).family == AnytimeConstants.Family.CT3_ULTRASONIC &&
-        !AnytimeRegistry.isRunningHere(sensorId)
-}
+internal fun asksWhetherRunning(context: Context, candidate: AnytimeScanCandidate): Boolean =
+    familyOf(context, candidate).family == AnytimeConstants.Family.CT3_ULTRASONIC &&
+        !AnytimeRegistry.isRunningHere(AnytimeConstants.canonicalSensorId(candidate.address))
+
+private fun familyOf(context: Context, candidate: AnytimeScanCandidate): AnytimeConstants.FamilyEntry =
+    AnytimeConstants.resolveFamily(AnytimeRegistry.bestDeviceName(context, candidate.address, candidate.displayName))
+
+/** A saved code belongs to the sensor it was scanned for, so it does not count for a new one ([joinRunning] false). */
+internal fun warnsAboutMissingQr(
+    context: Context,
+    candidate: AnytimeScanCandidate,
+    scannedQr: String?,
+    joinRunning: Boolean?,
+): Boolean = scannedQr == null && AnytimeAlgorithm.isCt3Family(familyOf(context, candidate)) &&
+    (joinRunning == false ||
+        AnytimeRegistry.loadQrContent(context, AnytimeConstants.canonicalSensorId(candidate.address)).isBlank())
 
 /** The transmitter cannot tell a sensor worn for days from a new one put on it, so ask. */
 @Composable

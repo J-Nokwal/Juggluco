@@ -330,21 +330,69 @@ class AnytimeRemovedMirrorTests {
             .get(target) as HandlerThread).quit()
     }
 
+    private val ct3Session = (0..700).map { AnytimeRawRecord(0, it, 12f, 12f, 33f, ByteArray(0)) }
+
+    private fun pull(target: AnytimeBleManager, reason: String, records: List<AnytimeRawRecord>) {
+        setField(target, "historyBackfillReason", reason)
+        AnytimeBleManager::class.java
+            .getDeclaredMethod("processRawRecords", List::class.java, Boolean::class.javaPrimitiveType)
+            .apply { isAccessible = true }.invoke(target, records, false)
+    }
+
+    @Test
+    fun ct3HistoryStillToBeRedoneSurvivesARestart() {
+        val id = "AABBCCDDEE08"
+        val before = ct3Manager(id, "AA:BB:CC:DD:EE:08")
+        val stored = mutableListOf<List<Float>>()
+        withRoomStore({ stored += it.toList() }) {
+            try {
+                pull(before, "post-live-anchor(recent)", ct3Session.filter { it.glucoseId > 676 })
+                persistState(before)
+            } finally {
+                quit(before)
+            }
+            assertTrue("tail alone: ${stored.single().first()}", stored.single().first() in 140f..170f)
+
+            val after = AnytimeBleManager(id, 0L).also { it.restoreFromPersistence(Applic.app) }
+            try {
+                pull(after, "post-reset(reconnect)", ct3Session.filter { it.glucoseId <= 676 })
+                AnytimeBleManager::class.java.declaredMethods.single { it.name == "finishHistoryBackfill" }
+                    .apply { isAccessible = true }.invoke(after, true, false)
+            } finally {
+                quit(after)
+            }
+        }
+
+        assertEquals(24, stored.last().size)
+        stored.last().forEach { assertEquals(113f, it, 3f) }
+        assertTrue(AnytimeRegistry.loadCt3ProvisionalHistory(Applic.app, id).isEmpty())
+    }
+
+    @Test
+    fun theFloorIsRecognisedFromAStoredValue() {
+        val id = "AABBCCDDEE09"
+        fun atFloor(mgdl: Float) = AnytimeRegistry.isCt3FloorValue(Applic.app, id, mgdl)
+        assertFalse("not an Anytime sensor", atFloor(31f))
+        AnytimeRegistry.saveDeviceName(Applic.app, id, "SN9900000001")
+
+        // Without a factory code the simple formula stops at 2.2 mmol/L.
+        assertTrue(atFloor(39.6f))
+        assertFalse(atFloor(41f))
+
+        AnytimeRegistry.saveQrContent(Applic.app, id, "B120900000000128070X9")
+        assertTrue(atFloor(31f))
+        assertFalse(atFloor(39.6f))
+    }
+
     @Test
     fun ct3HistoryIsStoredFromTheCt3AlgorithmAndRedoneOnceComplete() {
         val ct3 = ct3Manager("AABBCCDDEE05", "AA:BB:CC:DD:EE:05")
-        val session = (0..700).map { AnytimeRawRecord(0, it, 12f, 12f, 33f, ByteArray(0)) }
-        fun pull(reason: String, records: List<AnytimeRawRecord>) {
-            setField(ct3, "historyBackfillReason", reason)
-            AnytimeBleManager::class.java
-                .getDeclaredMethod("processRawRecords", List::class.java, Boolean::class.javaPrimitiveType)
-                .apply { isAccessible = true }.invoke(ct3, records, false)
-        }
+        val session = ct3Session
         val stored = mutableListOf<List<Float>>()
         try {
             withRoomStore({ stored += it.toList() }) {
-                pull("post-live-anchor(recent)", session.filter { it.glucoseId > 676 })
-                pull("post-live-anchor(older-background)", session.filter { it.glucoseId <= 676 })
+                pull(ct3, "post-live-anchor(recent)", session.filter { it.glucoseId > 676 })
+                pull(ct3, "post-live-anchor(older-background)", session.filter { it.glucoseId <= 676 })
                 AnytimeBleManager::class.java.getDeclaredMethod("redoProvisionalCt3History")
                     .apply { isAccessible = true }.invoke(ct3)
             }
@@ -387,9 +435,9 @@ class AnytimeRemovedMirrorTests {
         assertNull(AnytimeAlgorithm.snapshotNativePortState(id))
     }
 
-    private fun persistState() {
+    private fun persistState(target: AnytimeBleManager = manager) {
         AnytimeBleManager::class.java.getDeclaredMethod("persistAlgorithmState")
-            .apply { isAccessible = true }.invoke(manager)
+            .apply { isAccessible = true }.invoke(target)
     }
 
     private fun flushHistory() {

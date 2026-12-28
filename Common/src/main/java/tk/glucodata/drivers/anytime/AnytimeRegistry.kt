@@ -260,6 +260,39 @@ object AnytimeRegistry {
         editor.apply()
     }
 
+    /** CT3 history still to be redone with the older records (id → stored time); see [AnytimeBleManager]. */
+    @JvmStatic fun loadCt3ProvisionalHistory(c: Context, id: String): Map<Int, Long> =
+        prefs(c).getString(AnytimeConstants.PREF_CT3_PROVISIONAL_PREFIX + id, null).orEmpty().split(';')
+            .mapNotNull { entry ->
+                val (glucoseId, storedMs) = entry.split(',').takeIf { it.size == 2 } ?: return@mapNotNull null
+                (glucoseId.toIntOrNull() ?: return@mapNotNull null) to (storedMs.toLongOrNull() ?: return@mapNotNull null)
+            }.toMap()
+    @JvmStatic fun saveCt3ProvisionalHistory(c: Context, id: String, history: Map<Int, Long>) {
+        val editor = prefs(c).edit()
+        if (history.isEmpty()) editor.remove(AnytimeConstants.PREF_CT3_PROVISIONAL_PREFIX + id)
+        else editor.putString(
+            AnytimeConstants.PREF_CT3_PROVISIONAL_PREFIX + id,
+            history.entries.joinToString(";") { "${it.key},${it.value}" },
+        )
+        editor.apply()
+    }
+
+    /**
+     * True when [mgdl] is the lowest value the CT3 calculation for [sensorId] can give: it
+     * says "low" without a level. Read from the stored value, so it also holds after a restart.
+     */
+    @JvmStatic fun isCt3FloorValue(c: Context?, sensorId: String, mgdl: Float): Boolean {
+        if (c == null || !mgdl.isFinite() || mgdl <= 0f) return false
+        val id = AnytimeConstants.canonicalSensorId(sensorId)
+        val family = AnytimeConstants.resolveFamily(loadDeviceName(c, id))
+        if (!AnytimeAlgorithm.isCt3Family(family)) return false
+        val code = AnytimeAlgorithm.decodeQr(loadQrContent(c, id))
+        val floorMmol = if (AnytimeAlgorithm.usesCt3Port(code, family)) AnytimeConstants.CT3_NATIVE_MMOL_FLOOR
+            else AnytimeConstants.ALGO_MMOL_FLOOR.toFloat()
+        // Half a mg/dL of room for the rounding on the way to storage and back.
+        return mgdl <= floorMmol * 18f + 0.5f
+    }
+
     /** AnytimeCalibrator continuity state (MODEL fallback), so a restart resumes the same series. */
     @JvmStatic fun loadCalibratorState(c: Context, id: String): AnytimeCalibrator.State? {
         val p = prefs(c)
@@ -733,6 +766,7 @@ object AnytimeRegistry {
             remove(AnytimeConstants.PREF_CALIBRATOR_FILTERED_PREV_PREFIX + sensorId)
             remove(AnytimeConstants.PREF_CALIBRATOR_LAST_ID_PREFIX + sensorId)
             remove(AnytimeConstants.PREF_CT3_NATIVE_STATE_PREFIX + sensorId)
+            remove(AnytimeConstants.PREF_CT3_PROVISIONAL_PREFIX + sensorId)
             remove(AnytimeConstants.PREF_CT5_CIPHER_KEY_PREFIX + sensorId)
             remove(AnytimeConstants.PREF_CT5_RANDOM_B_PREFIX + sensorId)
             remove(AnytimeConstants.PREF_CT5_TEMP_ID_PREFIX + sensorId)
@@ -780,7 +814,8 @@ object AnytimeRegistry {
      * they were not asked. If they do, it is treated like a reconnect, which asks for the bind
      * state (0x11) instead of sending init: init restarts a running session at record 0, with a
      * new warm-up. Either answer drops what an earlier session left behind, because
-     * disconnecting keeps it and its ids and start time would misdate this one.
+     * disconnecting keeps it and its ids and start time would misdate this one. The saved code
+     * only stays with a sensor that is still worn: a new one has its own factory K/R.
      */
     @JvmStatic
     @JvmOverloads
@@ -816,7 +851,7 @@ object AnytimeRegistry {
         }
 
         val normalizedQr = if (joinRunning != null) {
-            val keptQr = scannedQr.ifEmpty { loadQrContent(context, sensorId) }
+            val keptQr = scannedQr.ifEmpty { if (joinRunning) loadQrContent(context, sensorId) else "" }
             clearPerSensorState(context, sensorId)
             AnytimeAlgorithm.clearCalibratorState(sensorId)
             AnytimeAlgorithm.clearNativePortState(sensorId)

@@ -786,6 +786,11 @@ Implemented:
   **Open:** the former app remap sent ids 9 and 12 to kernel 3 only when the code's voltage
   flag was 0. With flag 1 (codes starting with a letter) the vendor runs `PX6`/`PX6_2`, which
   are not ported; those sensors get the `yqidui_PX3` port and may differ from the vendor app.
+  **Open:** after a signal error (0x0f touch, 0x10 above 70 nA) the port starts again from its
+  floor and may rise 0.5 mmol/L per record. In a simulation at a steady 113 mg/dL, three bad
+  records were followed by 31, 31, 31, 36, 45, 54, 63 mg/dL. Whether the vendor library does the
+  same is not known; the fixture has no signal error. A fingerstick is only accepted once the
+  trend is back (about 11 records later).
 - 2026-12-28: **SN99 connection, seen on a V1300 transmitter (Android 12).** The sensor opens
   its own MTU exchange (247) on connecting; discovering on that callback is dropped by the
   stack. Init (0x06) restarts a worn sensor at record 0 with a new warm-up, so adding one

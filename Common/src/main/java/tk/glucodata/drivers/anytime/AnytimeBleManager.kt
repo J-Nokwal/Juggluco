@@ -543,6 +543,8 @@ class AnytimeBleManager(
         AnytimeRegistry.loadCt3NativeState(context, id)?.let { encoded ->
             AnytimeAlgorithm.restoreNativePortState(id, encoded)
         }
+        ct3ProvisionalHistory.clear()
+        ct3ProvisionalHistory.putAll(AnytimeRegistry.loadCt3ProvisionalHistory(context, id))
         voltageFlag = AnytimeRegistry.loadVoltageFlag(context, id)
         transmitterVersion = AnytimeRegistry.loadTransmitterVersion(context, id)
         val persistedLastGlucoseId = AnytimeRegistry.loadLastGlucoseId(context, id)
@@ -1401,6 +1403,7 @@ class AnytimeBleManager(
         // A new sensor on the same transmitter must not inherit the old one's settled state.
         AnytimeAlgorithm.clearNativePortState(SerialNumber.orEmpty())
         ct3ProvisionalHistory.clear()
+        saveCt3ProvisionalHistory()
         stopHistoryBackfill()
         interruptedBackfillReason = ""
         interruptedBackfillFromId = -1
@@ -1594,6 +1597,9 @@ class AnytimeBleManager(
                 context = Applic.app,
                 intervalMs = profile.readingIntervalMinutes * 60L * 1000L,
             )
+            redoProvisionalCt3History()
+        } else if (completedReason.startsWith("post-reset(reconnect)")) {
+            // After a restart the older records come in here instead.
             redoProvisionalCt3History()
         }
 
@@ -3736,6 +3742,11 @@ class AnytimeBleManager(
     private fun maybeMarkReferenceConsumed(result: AnytimeAlgorithm.Result, sampleMs: Long) {
         val targetId = lastReferenceBgGlucoseId
         if (targetId <= 0 || result.glucoseId < targetId || lastReferenceAppliedGlucoseId >= targetId) return
+        if (result.source == AnytimeAlgorithm.Source.NATIVE_PORT &&
+            !AnytimeAlgorithm.hasUsedCt3Reference(SerialNumber.orEmpty(), targetId)
+        ) {
+            return
+        }
         lastReferenceAppliedGlucoseId = targetId
         markReferenceCalibrationApplied(
             targetId = targetId,
@@ -4274,6 +4285,7 @@ class AnytimeBleManager(
             anchorSensorTimelineIfNeeded(rec.glucoseId, sampleMs, intervalMs)
             if (rec.glucoseId in ct3History && isFreshRecentBackfillReason()) {
                 ct3ProvisionalHistory[rec.glucoseId] = sampleMs
+                saveCt3ProvisionalHistory()
             }
             val result = ct3History[rec.glucoseId] ?: AnytimeAlgorithm.compute(
                 record = rec,
@@ -4393,16 +4405,27 @@ class AnytimeBleManager(
     /** The recent tail is pulled first and computed without what came before it; now that is known. */
     private fun redoProvisionalCt3History() {
         val stored = ct3ProvisionalHistory.toMap()
+        if (stored.isEmpty()) return
         ct3ProvisionalHistory.clear()
         val ct3Qr = qr?.takeIf { AnytimeAlgorithm.usesCt3Port(it, familyEntry) }
-        if (stored.isEmpty() || ct3Qr == null) return
+        if (ct3Qr == null) {
+            saveCt3ProvisionalHistory()
+            return
+        }
         val results = computeCt3History(ct3Qr, stored.keys)
         historyRoomImportBuffer.forget(results.keys)
         stored.forEach { (id, sampleMs) ->
             results[id]?.let { commitReading(it, sampleMs, Applic.app, live = false, history = true) }
         }
         flushPendingHistoryRoomImports()
+        saveCt3ProvisionalHistory()
         Log.i(TAG, "Recomputed ${results.size} recent CT3 readings with the full history")
+    }
+
+    /** Kept across a restart, or readings computed from the tail alone would stay as they are. */
+    private fun saveCt3ProvisionalHistory() {
+        val context = Applic.app ?: return
+        AnytimeRegistry.saveCt3ProvisionalHistory(context, SerialNumber ?: return, ct3ProvisionalHistory)
     }
 
     private fun recomputePendingNativeReadings(context: Context?, intervalMs: Long) {
