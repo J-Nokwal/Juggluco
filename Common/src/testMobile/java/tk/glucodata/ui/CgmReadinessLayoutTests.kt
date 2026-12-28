@@ -17,8 +17,10 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -89,7 +91,10 @@ class CgmReadinessLayoutTests {
     fun multipleIssuesKeepTheQuickFixAndStackActionsAtLargeScaleInRtl() {
         ShadowAlarmManager.setCanScheduleExactAlarms(false)
         show(ThemeMode.LIGHT, width = 300, scale = 2f, rtl = true) { CgmReadinessSetupBanner {} }
+        val layouts = mutableListOf<TextLayoutResult>()
         text(R.string.cgm_readiness_notifications_off).assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertTrue(layouts.single().getLineEnd(0) >= "Notifications".length)
         val allow = text(R.string.cgm_readiness_allow_action)
         val review = compose.onNodeWithText(app.getString(R.string.cgm_readiness_review_count, 2))
         for (button in listOf(allow, review)) {
@@ -98,6 +103,28 @@ class CgmReadinessLayoutTests {
         }
         assertTrue(review.getBoundsInRoot().top >= allow.getBoundsInRoot().bottom + 8.dp)
         capture("setup-light-rtl")
+    }
+
+    @Test
+    fun blockedAppNotificationsOfferSettingsInsteadOfAnotherPermissionRequest() {
+        shadowOf(app).grantPermissions(permission.POST_NOTIFICATIONS)
+        shadowOf(app.getSystemService(NotificationManager::class.java)!!).setNotificationsEnabled(false)
+        show(ThemeMode.LIGHT) { SensorsCgmReadinessBanner {} }
+        text(R.string.cgm_readiness_notifications_off).assertIsDisplayed()
+        text(R.string.cgm_readiness_open_notifications_action).assertIsDisplayed().assertHasClickAction()
+        text(R.string.cgm_readiness_allow_action).assertDoesNotExist()
+        capture("sensors-light")
+    }
+
+    @Test
+    fun bluetoothOffComesBeforeReadyChecksAndOffersItsOwnFix() {
+        shadowOf(app).grantPermissions(permission.POST_NOTIFICATIONS)
+        shadowOf(app.getSystemService(BluetoothManager::class.java)!!.adapter).setEnabled(false)
+        show(ThemeMode.DARK, inset = 0) { CgmReadinessScreen(rememberNavController()) }
+        val bluetooth = text(R.string.cgm_readiness_bluetooth_off).assertIsDisplayed()
+        text(R.string.cgm_readiness_enable_bluetooth_action).assertHasClickAction()
+        assertTrue(bluetooth.getBoundsInRoot().bottom < text(R.string.cgm_readiness_status_ready).getBoundsInRoot().top)
+        capture("review-dark")
     }
 
     @Test
@@ -114,7 +141,9 @@ class CgmReadinessLayoutTests {
         ShadowAlarmManager.setCanScheduleExactAlarms(true)
         compose.onNode(hasContentDescription(app.getString(R.string.refresh)) and hasClickAction()).performClick()
         critical.assertDoesNotExist()
-        text(R.string.cgm_readiness_notification_permission_ready_detail).assertIsDisplayed()
+        text(R.string.cgm_readiness_notifications_title).assertIsDisplayed()
+        text(R.string.cgm_readiness_notifications_off).assertDoesNotExist()
+        text(R.string.cgm_readiness_exact_alarm_title).assertIsDisplayed()
         text(R.string.cgm_readiness_allow_action).assertDoesNotExist()
         capture("ready-light")
     }
