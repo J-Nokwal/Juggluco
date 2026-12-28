@@ -41,6 +41,7 @@ import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothGattService
 import android.bluetooth.BluetoothProfile
 import android.content.Context
+import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import java.security.SecureRandom
@@ -3039,6 +3040,14 @@ class AnytimeBleManager(
 
     override fun onMtuChanged(gatt: BluetoothGatt, mtu: Int, status: Int) {
         Log.d(TAG, "MTU=$mtu status=$status")
+        // SN99 starts an MTU exchange of its own (247) on connecting, and its result arrives here
+        // while our request is still outstanding; discovering then is the dropped request described
+        // in onConnectionStateChange. Before Android 14 the stack asks for exactly DEFAULT_MTU, so a
+        // larger value is not our reply. Later versions ask for 517 and report one larger value.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE && mtu > AnytimeConstants.DEFAULT_MTU) {
+            Log.d(TAG, "MTU=$mtu was set by the sensor; waiting for our own exchange")
+            return
+        }
         if (status == BluetoothGatt.GATT_SUCCESS && phase == Phase.DISCOVERING && mBluetoothGatt === gatt && !serviceDiscoveryHandled) {
             discoverServicesOrRetry(gatt, "mtu")
         }
