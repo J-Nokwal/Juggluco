@@ -164,7 +164,7 @@ class AnytimeAlgorithmTests {
     @Test
     fun ct3NativePortMarksItsOwnFloor() {
         val family = AnytimeConstants.resolveFamily("SN9900000001")
-        val qr = AnytimeQr.parse("A340100000000128070I2")
+        val qr = AnytimeQr.parse("B120900000000128070X9")
         // Starts at a normal level: the port scales its first readings to the signal it starts on.
         fun last(iw: Float, sensor: String) = (0..140).map { id ->
             AnytimeAlgorithm.compute(
@@ -181,7 +181,7 @@ class AnytimeAlgorithmTests {
     }
 
     private val ct3Family = AnytimeConstants.resolveFamily("SN9900000001")
-    private val ct3Qr = AnytimeQr.parse("A340100000000128070I2")!!
+    private val ct3Qr = AnytimeQr.parse("B120900000000128070X9")!!
     private val ct3Session = (0..900).map { ct3Record(it, 12f + 4f * kotlin.math.sin(it / 50f)) }
 
     private fun ct3Live(sensor: String, record: AnytimeRawRecord, referenceTimes10: Int = 0, referenceId: Int = 0) =

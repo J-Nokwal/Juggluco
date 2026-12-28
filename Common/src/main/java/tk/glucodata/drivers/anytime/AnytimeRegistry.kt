@@ -809,6 +809,11 @@ object AnytimeRegistry {
         }
 
         if (normalizedQr.isNotEmpty()) {
+            if (loadQrContent(context, sensorId) != normalizedQr) {
+                // The CT3 state was built with the previous K; it is rebuilt from the raw records.
+                AnytimeAlgorithm.clearNativePortState(sensorId)
+                saveCt3NativeState(context, sensorId, null)
+            }
             saveQrContent(context, sensorId, normalizedQr)
             val parsed = AnytimeAlgorithm.decodeQr(normalizedQr)
             if (parsed != null) {

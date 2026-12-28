@@ -806,9 +806,7 @@ private fun validateAnytimeSetupQr(context: Context, raw: String): AnytimeQrSetu
         normalizedQr = normalized,
         error = null,
         summary = context.getString(
-            // The parser's default is not something the code said.
-            if (parsed.lifeTime == AnytimeConstants.DEFAULT_RATED_LIFETIME_DAYS) R.string.anytime_setup_qr_accepted_kr
-            else R.string.anytime_setup_qr_accepted,
+            if (parsed.namesLifetime) R.string.anytime_setup_qr_accepted else R.string.anytime_setup_qr_accepted_kr,
             String.format(locale, "%.2f", parsed.k),
             String.format(locale, "%.1f", parsed.r),
             parsed.lifeTime,

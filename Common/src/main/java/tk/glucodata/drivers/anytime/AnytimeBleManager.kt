@@ -5180,9 +5180,9 @@ class AnytimeBleManager(
             return profile.ratedLifetimeDays
         }
         val qrDays = qr?.lifeTime ?: 0
-        // The parser returns its default when the code does not say; a CT3 is then rated by
-        // its family (6740 records, 14 days), not by the 16 days of that default.
-        if (qrDays == AnytimeConstants.DEFAULT_RATED_LIFETIME_DAYS && AnytimeAlgorithm.isCt3Family(familyEntry)) {
+        // The parser returns 16 days when the code does not say; a CT3 is then rated by its
+        // family (6740 records, 14 days), as it is without a code.
+        if (qr?.namesLifetime != true && AnytimeAlgorithm.isCt3Family(familyEntry)) {
             return profile.ratedLifetimeDays
         }
         return if (qrDays >= MIN_PLAUSIBLE_LIFETIME_DAYS) qrDays else profile.ratedLifetimeDays

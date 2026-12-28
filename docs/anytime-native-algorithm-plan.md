@@ -768,8 +768,10 @@ Implemented:
   reuses `"SN06"` as its nameStart and must be excluded from that comparison.
   This is a **classification** fix only — no CT3/CT2.5/CT4/CT5 kernel behaviour
   changed, so the P5 hold still stands.
-- 2026-12-28: **CT3 port: three runtime faults behind "lower/other values than the vendor
-  app" (#88).** Found by running the port past the 200-sample fixture:
+- 2026-12-28: **Three runtime faults in the CT3 port, found by running it past the
+  200-sample fixture.** They are separate from #74/#88, which predate the port and were
+  about the 1-minute cadence; of those, only the 16-day default for codes that name no
+  lifetime was left.
   (1) `G_COUNT` grew past the 240-sample ring, so `postStats` read beyond it and threw from
   sample 262 on; `compute` then fell back to LINEAR for good, which with a factory K reads
   roughly 1.6-2x high. The count now stops at 240 (its only other use is `> 0x28`).
@@ -781,3 +783,6 @@ Implemented:
   state is now rebuilt from the cached raw records, and history goes through the same chain.
   Checked by simulation and unit tests only: no vendor-oracle run beyond 200 samples, and
   no comparison on a real sensor. The first live reading after joining is still a cold one.
+  **Open:** the former app remap sent ids 9 and 12 to kernel 3 only when the code's voltage
+  flag was 0. With flag 1 (codes starting with a letter) the vendor runs `PX6`/`PX6_2`, which
+  are not ported; those sensors get the `yqidui_PX3` port and may differ from the vendor app.

@@ -312,10 +312,8 @@ class AnytimeRemovedMirrorTests {
     }
 
     /** A CT3 with its factory code, joined at id 700 of a session. */
-    private fun ct3Manager(id: String, address: String): AnytimeBleManager {
-        AnytimeRegistry.addSensor(
-            Applic.app, "SN9900000001", address, "SN9900000001", "A340100000000128070I2", connectNow = false,
-        )
+    private fun ct3Manager(id: String, address: String, code: String = "B120900000000128070X9"): AnytimeBleManager {
+        AnytimeRegistry.addSensor(Applic.app, "SN9900000001", address, "SN9900000001", code, connectNow = false)
         return AnytimeBleManager(id, 0L).also {
             it.restoreFromPersistence(Applic.app)
             setField(it, "glucoseTimelineStartAtMs", System.currentTimeMillis() - 700 * 180_000L)
@@ -363,13 +361,30 @@ class AnytimeRemovedMirrorTests {
     }
 
     @Test
-    fun aCt3IsRatedByItsFamilyWhenTheCodeNamesNoLifetime() {
-        val ct3 = ct3Manager("AABBCCDDEE06", "AA:BB:CC:DD:EE:06")
-        try {
-            assertEquals(14L * 24 * 60 * 60 * 1000, ct3.getOfficialEndMs() - ct3.getStartTimeMs())
-        } finally {
-            quit(ct3)
+    fun aCt3IsRatedByItsFamilyOnlyWhenTheCodeNamesNoLifetime() {
+        for ((code, days) in listOf("B120900000000128070X9" to 14L, "B120900000000128074X9" to 14L, "B12090000000012807441" to 16L)) {
+            val ct3 = ct3Manager("AABBCCDDEE06", "AA:BB:CC:DD:EE:06", code)
+            try {
+                assertEquals(code, days * 24 * 60 * 60 * 1000, ct3.getOfficialEndMs() - ct3.getStartTimeMs())
+            } finally {
+                quit(ct3)
+            }
         }
+    }
+
+    @Test
+    fun aChangedCodeDropsTheStateBuiltWithTheOldOne() {
+        val id = "AABBCCDDEE07"
+        fun add(code: String) = quit(ct3Manager(id, "AA:BB:CC:DD:EE:07", code))
+        add("B120900000000128070X9")
+        AnytimeRegistry.saveCt3NativeState(Applic.app, id, AnytimeNativeState().encode())
+        add("B120900000000128070X9")
+        assertTrue(AnytimeRegistry.loadCt3NativeState(Applic.app, id) != null)
+
+        add("B120900000000135070X9")
+
+        assertNull(AnytimeRegistry.loadCt3NativeState(Applic.app, id))
+        assertNull(AnytimeAlgorithm.snapshotNativePortState(id))
     }
 
     private fun persistState() {
