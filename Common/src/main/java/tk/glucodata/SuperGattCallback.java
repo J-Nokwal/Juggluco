@@ -278,6 +278,13 @@ public abstract class SuperGattCallback extends BluetoothGattCallback {
         return false;
     }
 
+    /** Declared interval of accepted live samples, not history rows or BLE polling. Zero is unknown. */
+    /** Remaining legitimate wait for a transferable setup (not for ownership).
+     * Zero means attempt normal setup now; it is never evidence of a reading. */
+    public long watchSetupWaitMillis(long now) { return 0L; }
+
+    public int getReadingIntervalMinutes() { return 0; }
+
     public synchronized void setPause(boolean pause) {
         if (!pause && retired) return;
         this.stop = pause;
@@ -970,6 +977,9 @@ public abstract class SuperGattCallback extends BluetoothGattCallback {
                         + ", selectedMain=" + Natives.lastsensorname() + ")");
             }
             // Local presentation ages independently of the primary's loss alarm.
+            // Wear history is internal transport, not a notification or external
+            // glucose output. Both devices need locally acquired secondary data.
+            WearSync2.pushLocalTail(SerialNumber, timmsec);
             if (NotificationRefreshPolicy.isFresh(timmsec, System.currentTimeMillis(), Notify.glucosetimeout)) {
                 GlucoseUpdateBroadcaster.armFreshnessDeadline(timmsec);
             }
@@ -1104,7 +1114,7 @@ public abstract class SuperGattCallback extends BluetoothGattCallback {
             }
         }
         emitExchangeOutputs(SerialNumber, gl, rate, alarm, timmsec, sensorstartmsec, tim, sensorgen,
-                sglucose.value, true);
+                sglucose.value, true, null);
     }
 
     /**
@@ -1125,7 +1135,8 @@ public abstract class SuperGattCallback extends BluetoothGattCallback {
      *                   not immediately sent back to the device it came from.
      */
     static void emitExchangeOutputs(String SerialNumber, float gl, float rate, int alarm, long timmsec,
-            long sensorstartmsec, long tim, int sensorgen, String primaryText, boolean pushToPeer) {
+            long sensorstartmsec, long tim, int sensorgen, String primaryText, boolean pushToPeer,
+            CurrentGlucoseSource.Snapshot acceptedPeerReading) {
         final Applic app = Applic.app;
         if (app == null)
             return;
@@ -1145,8 +1156,9 @@ public abstract class SuperGattCallback extends BluetoothGattCallback {
                         || doWearInt
                         || doGadgetbridge));
         final ExchangeGlucosePayload exchangePayload = shouldResolveExchangePayload
-                ? ExchangeGlucosePayload.resolve(SerialNumber, gl, rate, timmsec, sensorgen, primaryText)
+                ? ExchangeGlucosePayload.resolve(SerialNumber, gl, rate, timmsec, sensorgen, primaryText, acceptedPeerReading)
                 : null;
+        if (acceptedPeerReading != null && shouldResolveExchangePayload && exchangePayload == null) return;
         // "Collapse into chunks" thins how often every exchange destination is fed, including the
         // xDrip/xInfuus loop feed AAPS doses from. The payload is always the newest reading under
         // its own timestamp, never the last point of a completed chunk (see ExchangeUpdateGate).
@@ -1198,7 +1210,7 @@ public abstract class SuperGattCallback extends BluetoothGattCallback {
         // watch pushes too when it is the one reading. A reading that arrived
         // from the peer is not sent straight back.
         if (pushToPeer)
-            WearSync2.pushTail();
+            WearSync2.pushTail(SerialNumber, timmsec);
         if (!isWearable) {
             app.numdata.sendglucose(SerialNumber, tim, gl, thresholdchange(rate), alarm | 0x10);
             GlucoseWidget.update();
@@ -1315,6 +1327,9 @@ public abstract class SuperGattCallback extends BluetoothGattCallback {
     /** Finish the accepted live path for a managed driver that publishes explicit lanes. */
     protected final void completeManagedLiveReading(long timestampMs) {
         markLocalReadingAccepted(timestampMs);
+        // Some managed drivers establish their local receipt only after the
+        // display callback. At this point the live sample has been stored.
+        WearSync2.pushLocalTail(SerialNumber, timestampMs);
         charcha[0] = timestampMs;
         exportToHealthConnect();
         SensorBluetooth.othersworking(this, timestampMs);
