@@ -1,6 +1,7 @@
 package tk.glucodata
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -51,5 +52,17 @@ class IntegratedStockBaselineTests {
         IntegratedStockBaseline.record(quiet, base, Float.NaN)
         IntegratedStockBaseline.record(quiet, 0L, 6.4f)
         assertTrue(IntegratedStockBaseline.stockAt(quiet, base).isNaN())
+    }
+
+    @Test
+    fun aFlooredReadingHasNoStockValueAndSaysSo() {
+        val floored = "SIBI:FLOORED"
+        IntegratedStockBaseline.record(floored, base, 6.4f)
+        IntegratedStockBaseline.recordFloor(floored, base + 180_000L)
+        assertTrue(IntegratedStockBaseline.isAtFloor(floored, base + 180_000L))
+        assertTrue(IntegratedStockBaseline.stockAt(floored, base + 180_000L).isNaN())
+        assertFalse(IntegratedStockBaseline.isAtFloor(floored, base))
+        assertFalse(IntegratedStockBaseline.isAtFloor(floored, base + 30 * 60_000L))
+        assertFalse(IntegratedStockBaseline.isAtFloor("SIBI:NEVERSEEN", base))
     }
 }

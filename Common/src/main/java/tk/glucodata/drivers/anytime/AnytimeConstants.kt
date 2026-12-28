@@ -411,6 +411,9 @@ object AnytimeConstants {
     /** Linear fallback Auto floor only; Raw remains unclamped and native values bypass this. */
     const val ALGO_MMOL_FLOOR = 2.2
 
+    /** Lowest glucose the CT3 native port reports; anything below is clamped to it. */
+    const val CT3_NATIVE_MMOL_FLOOR = 1.7f
+
     // ---- CT-14 empirical model (Apex/Blueberry reference, 2026-09-14) ----
     //
     // "CT-14" is the product (transmitter names SN04/SN08/SN20/SN48/SN50/SN52 in

@@ -35,8 +35,22 @@ object IntegratedStockBaseline {
     /** Called by a managed driver as it computes each reading. */
     @JvmStatic
     fun record(sensorId: String?, timestampMs: Long, stockDisplayValue: Float) {
+        if (!stockDisplayValue.isFinite() || stockDisplayValue <= 0f) return
+        put(sensorId, timestampMs, stockDisplayValue)
+    }
+
+    /** The reading was pinned at the algorithm's floor: there is no stock value behind it. */
+    @JvmStatic
+    fun recordFloor(sensorId: String?, timestampMs: Long) = put(sensorId, timestampMs, Float.NaN)
+
+    /** True when the reading at [timestampMs] was recorded with [recordFloor]. */
+    @JvmStatic
+    fun isAtFloor(sensorId: String?, timestampMs: Long): Boolean =
+        nearest(sensorId, timestampMs)?.isNaN() == true
+
+    private fun put(sensorId: String?, timestampMs: Long, stockDisplayValue: Float) {
         val key = keyOf(sensorId) ?: return
-        if (timestampMs <= 0L || !stockDisplayValue.isFinite() || stockDisplayValue <= 0f) return
+        if (timestampMs <= 0L) return
         val series = byKey.getOrPut(key) { java.util.TreeMap() }
         synchronized(series) {
             series[timestampMs] = stockDisplayValue
@@ -49,9 +63,11 @@ object IntegratedStockBaseline {
      * that reading. Callers must treat NaN as "unknown", never as a value.
      */
     @JvmStatic
-    fun stockAt(sensorId: String?, timestampMs: Long): Float {
-        val key = keyOf(sensorId) ?: return Float.NaN
-        val series = byKey[key] ?: return Float.NaN
+    fun stockAt(sensorId: String?, timestampMs: Long): Float = nearest(sensorId, timestampMs) ?: Float.NaN
+
+    private fun nearest(sensorId: String?, timestampMs: Long): Float? {
+        val key = keyOf(sensorId) ?: return null
+        val series = byKey[key] ?: return null
         val nearest = synchronized(series) {
             val floor = series.floorEntry(timestampMs)
             val ceiling = series.ceilingEntry(timestampMs)
@@ -61,8 +77,8 @@ object IntegratedStockBaseline {
                 timestampMs - floor.key <= ceiling.key - timestampMs -> floor
                 else -> ceiling
             }
-        } ?: return Float.NaN
-        if (kotlin.math.abs(nearest.key - timestampMs) > MATCH_WINDOW_MS) return Float.NaN
+        } ?: return null
+        if (kotlin.math.abs(nearest.key - timestampMs) > MATCH_WINDOW_MS) return null
         return nearest.value
     }
 }

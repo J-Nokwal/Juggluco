@@ -466,6 +466,9 @@ class AnytimeBleManager(
     private val rawAlgorithmWindow = java.util.TreeMap<Int, AnytimeRawRecord>()
     private val pendingNativeRecomputeIds = java.util.TreeSet<Int>()
 
+    /** CT3 history stored from the recent tail alone (id → stored time), redone once the older records are in. */
+    private val ct3ProvisionalHistory = java.util.TreeMap<Int, Long>()
+
     /** True only when this process restored an existing Anytime session cache. */
     @Volatile private var restoredGlucoseState: Boolean = false
 
@@ -1392,6 +1395,9 @@ class AnytimeBleManager(
             "Detected Anytime glucose-id rollback liveId=$liveId previousLast=$lastGlucoseId " +
                     "cachedRawMax=$cachedRawMaxId; clearing session runtime state"
         )
+        // A new sensor on the same transmitter must not inherit the old one's settled state.
+        AnytimeAlgorithm.clearNativePortState(SerialNumber.orEmpty())
+        ct3ProvisionalHistory.clear()
         stopHistoryBackfill()
         interruptedBackfillReason = ""
         interruptedBackfillFromId = -1
@@ -1585,6 +1591,7 @@ class AnytimeBleManager(
                 context = Applic.app,
                 intervalMs = profile.readingIntervalMinutes * 60L * 1000L,
             )
+            redoProvisionalCt3History()
         }
 
         maybeStartPendingFreshOlderBackfill()
@@ -4209,10 +4216,17 @@ class AnytimeBleManager(
             updateTimelineFromLiveGlucoseId(anchorId, anchorMs, intervalMs)
             maybeStartFreshPostLiveBackfill(anchorId)
         }
+        val ct3Qr = qr?.takeIf { AnytimeAlgorithm.usesCt3Port(it, familyEntry) }
+        if (ct3Qr != null && push) {
+            AnytimeAlgorithm.catchUpCt3(
+                SerialNumber.orEmpty(),
+                knownRawRecords { it < records.minOf(AnytimeRawRecord::glucoseId) },
+                ct3Qr, familyEntry, lastReferenceBgMgdlTimes10, lastReferenceBgGlucoseId,
+            )
+        }
+        synchronized(rawAlgorithmWindow) { records.forEach { rawAlgorithmWindow[it.glucoseId] = it } }
+        val ct3History = if (ct3Qr != null && !push) computeCt3History(ct3Qr, records.map { it.glucoseId }) else emptyMap()
         for (rec in records) {
-            synchronized(rawAlgorithmWindow) {
-                rawAlgorithmWindow[rec.glucoseId] = rec
-            }
             if (!push && shouldSkipBackfillLiveRace(rec.glucoseId)) {
                 Log.i(
                     TAG,
@@ -4240,7 +4254,10 @@ class AnytimeBleManager(
                 now - rec.indexInPacket * intervalMs
             }
             anchorSensorTimelineIfNeeded(rec.glucoseId, sampleMs, intervalMs)
-            val result = AnytimeAlgorithm.compute(
+            if (rec.glucoseId in ct3History && isFreshRecentBackfillReason()) {
+                ct3ProvisionalHistory[rec.glucoseId] = sampleMs
+            }
+            val result = ct3History[rec.glucoseId] ?: AnytimeAlgorithm.compute(
                 record = rec,
                 qr = qr,
                 family = familyEntry,
@@ -4343,6 +4360,32 @@ class AnytimeBleManager(
     // The vendor algorithm is gone (pure-Kotlin paths only), so there is never a
     // vendor result to wait for and nothing to recompute with a full prefix.
     private fun nativeAlgorithmExpected(): Boolean = false
+
+    private fun knownRawRecords(wanted: (Int) -> Boolean): List<AnytimeRawRecord> =
+        synchronized(rawAlgorithmWindow) { rawAlgorithmWindow.values.filter { wanted(it.glucoseId) } }
+
+    private fun computeCt3History(ct3Qr: AnytimeQrCalibration, ids: Collection<Int>): Map<Int, AnytimeAlgorithm.Result> =
+        AnytimeAlgorithm.computeCt3History(
+            SerialNumber.orEmpty(),
+            knownRawRecords { it <= ids.max() },
+            fromId = ids.min(),
+            ct3Qr, familyEntry, lastReferenceBgMgdlTimes10, lastReferenceBgGlucoseId,
+        )
+
+    /** The recent tail is pulled first and computed without what came before it; now that is known. */
+    private fun redoProvisionalCt3History() {
+        val stored = ct3ProvisionalHistory.toMap()
+        ct3ProvisionalHistory.clear()
+        val ct3Qr = qr?.takeIf { AnytimeAlgorithm.usesCt3Port(it, familyEntry) }
+        if (stored.isEmpty() || ct3Qr == null) return
+        val results = computeCt3History(ct3Qr, stored.keys)
+        historyRoomImportBuffer.forget(results.keys)
+        stored.forEach { (id, sampleMs) ->
+            results[id]?.let { commitReading(it, sampleMs, Applic.app, live = false, history = true) }
+        }
+        flushPendingHistoryRoomImports()
+        Log.i(TAG, "Recomputed ${results.size} recent CT3 readings with the full history")
+    }
 
     private fun recomputePendingNativeReadings(context: Context?, intervalMs: Long) {
         if (!nativeAlgorithmExpected() || intervalMs <= 0L) return
@@ -4842,6 +4885,11 @@ class AnytimeBleManager(
         val isMmolDisplay = Applic.unit == 1
         val stockDisplay = if (isMmolDisplay) result.mgdl / MGDL_PER_MMOLL_DISPLAY else result.mgdl
         if (!stockDisplay.isFinite() || stockDisplay <= 0f) return result
+        // An offset on a floored value turns "low" into a constant, normal-looking reading.
+        if (result.atFloor) {
+            tk.glucodata.IntegratedStockBaseline.recordFloor(SerialNumber, sampleMs)
+            return result
+        }
         tk.glucodata.IntegratedStockBaseline.record(SerialNumber, sampleMs, stockDisplay)
         val calibratedDisplay = tk.glucodata.CalibrationAccess.getIntegratedCalibratedSeries(
             values = floatArrayOf(stockDisplay),
@@ -5132,6 +5180,11 @@ class AnytimeBleManager(
             return profile.ratedLifetimeDays
         }
         val qrDays = qr?.lifeTime ?: 0
+        // The parser returns its default when the code does not say; a CT3 is then rated by
+        // its family (6740 records, 14 days), not by the 16 days of that default.
+        if (qrDays == AnytimeConstants.DEFAULT_RATED_LIFETIME_DAYS && AnytimeAlgorithm.isCt3Family(familyEntry)) {
+            return profile.ratedLifetimeDays
+        }
         return if (qrDays >= MIN_PLAUSIBLE_LIFETIME_DAYS) qrDays else profile.ratedLifetimeDays
     }
 
@@ -5142,7 +5195,13 @@ class AnytimeBleManager(
      * and never creates readings.
      */
     private fun nativeCapacityLifetimeDays(): Int =
-        if (isCt5()) maxOf(effectiveLifetimeDays(), 32) else effectiveLifetimeDays()
+        when {
+            isCt5() -> maxOf(effectiveLifetimeDays(), 32)
+            // Room for a CT3 that outlives its rating, as before.
+            AnytimeAlgorithm.isCt3Family(familyEntry) ->
+                maxOf(effectiveLifetimeDays(), AnytimeConstants.DEFAULT_RATED_LIFETIME_DAYS)
+            else -> effectiveLifetimeDays()
+        }
 
     private fun declareNativeLifetime(name: String, startSec: Long) {
         val days = nativeCapacityLifetimeDays()

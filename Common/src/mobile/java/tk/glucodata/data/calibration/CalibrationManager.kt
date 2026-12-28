@@ -1815,6 +1815,10 @@ object CalibrationManager {
             isRawMode = isRawMode,
             sensorValueStock = sensorValueStock.takeIf { it.isFinite() && it > 0f } ?: 0f
         )
+        if (entity.anchorsOnFloor()) {
+            Log.w(TAG, "Rejected calibration: $resolvedSensorId was at its floor at $timestamp")
+            return false
+        }
         withContext(Dispatchers.IO) { dao.insert(entity) }
         deferGlucoseAlertsUntilNextReading()
         loadCalibrations()
@@ -1823,6 +1827,10 @@ object CalibrationManager {
         Log.i(TAG, "Added calibration: sensor=$resolvedSensorId auto=$sensorValue raw=$sensorValueRaw stock=${entity.sensorValueStock} user=$userValue isRaw=$isRawMode at $timestamp")
         return true
     }
+
+    /** A reading pinned at the sensor's floor has no level, so an offset from it would shift every later one. */
+    private fun CalibrationEntity.anchorsOnFloor(): Boolean =
+        !isRawMode && tk.glucodata.IntegratedStockBaseline.isAtFloor(sensorId, timestamp)
 
     /** Caller keeps the manual/journal writes and this cleanup in one Room transaction. */
     private suspend fun removeJournalPointsShadowedByManual(sensorIds: Set<String>) {
@@ -1847,7 +1855,8 @@ object CalibrationManager {
      * stored history writes dozens — and running the per-point path for each
      * would reload the table and re-push the mirror profile every time.
      */
-    suspend fun applyJournalCalibrationPlan(plan: JournalCalibrationPolicy.Plan, reason: String) {
+    suspend fun applyJournalCalibrationPlan(requested: JournalCalibrationPolicy.Plan, reason: String) {
+        val plan = requested.copy(inserts = requested.inserts.filterNot { it.anchorsOnFloor() })
         if (plan.isEmpty) return
         if (!ensureInitialized()) return
         database.withTransaction {

@@ -111,7 +111,9 @@ interface AnytimeDriver : ManagedBluetoothSensorDriver, ManagedSensorMaintenance
         val referenceCalibrations = runCatching { getReferenceCalibrationRecords() }.getOrDefault(emptyList())
         return ManagedSensorUiSnapshot(
             serial = sensorSerial,
-            displayName = runCatching { callback.mygetDeviceName() }.getOrDefault(sensorSerial),
+            displayName = runCatching {
+                AnytimeRegistry.bestDeviceName(tk.glucodata.Applic.app, sensorSerial, callback.mygetDeviceName())
+            }.getOrDefault(sensorSerial),
             deviceAddress = callback.mActiveDeviceAddress ?: "Unknown",
             uiFamily = ManagedSensorUiFamily.ANYTIME,
             connectionStatus = passiveStatus,

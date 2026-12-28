@@ -3772,6 +3772,13 @@
     <string name="anytime_setup_qr_invalid">To nie jest prawidłowy kod QR kalibracji Anytime. Wyczyść pole, aby kontynuować bez kodu QR, lub zeskanuj kod QR kalibracji czujnika.</string>
     <string name="anytime_setup_qr_wrong_label">To wygląda na etykietę produktu/UDI, a nie kod QR kalibracji. Wyczyść pole, aby kontynuować bez kodu QR, lub zeskanuj kod QR kalibracji czujnika.</string>
     <string name="anytime_setup_qr_accepted">Zaakceptowano kod QR kalibracji · K=%1$s R=%2$s · %3$d dni</string>
+    <string name="anytime_setup_qr_accepted_kr">Zaakceptowano kod QR kalibracji · K=%1$s R=%2$s</string>
+    <string name="anytime_setup_qr_missing_title">Brak kodu QR kalibracji</string>
+    <string name="anytime_setup_qr_missing_message">Bez kodu QR kalibracji z opakowania czujnika aplikacja może tylko zgadywać. Odczyty glukozy mogą być znacznie zaniżone lub zawyżone.</string>
+    <string name="anytime_setup_qr_missing_continue">Kontynuuj bez kodu QR</string>
+    <string name="anytime_setup_qr_use_with">Użyj z %1$s</string>
+    <string name="anytime_setup_qr_waiting">Ten kod nie jest jeszcze używany. Czujnik pojawi się tutaj po wykryciu. Jeśli z czujnikiem połączona jest inna aplikacja, najpierw ją zamknij.</string>
+    <string name="calibration_signal_too_low">Nie skalibrowano: sygnał czujnika jest zbyt słaby do kalibracji.</string>
     <string name="heart_rate_chart_title">Tętno na wykresie</string>
     <string name="heart_rate_chart_desc">Tętno z Health Connect</string>
     <string name="heart_rate_chart_off">Wył.</string>

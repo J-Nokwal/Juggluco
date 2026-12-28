@@ -3878,6 +3878,13 @@ Stlačením OK sa v tomto telefóne vytvorí pripojenie a zobrazí sa QR kód, k
     <string name="anytime_setup_qr_invalid">Toto nie je platný kalibračný QR kód Anytime. Vymažte ho, aby ste pokračovali bez QR kódu, alebo naskenujte kalibračný QR kód senzora.</string>
     <string name="anytime_setup_qr_wrong_label">Toto vyzerá ako etiketa výrobku/UDI, nie kalibračný QR kód. Vymažte ho, aby ste pokračovali bez QR kódu, alebo naskenujte kalibračný QR kód senzora.</string>
     <string name="anytime_setup_qr_accepted">Kalibračný QR kód bol prijatý · K=%1$s R=%2$s · %3$d d</string>
+    <string name="anytime_setup_qr_accepted_kr">Kalibračný QR kód bol prijatý · K=%1$s R=%2$s</string>
+    <string name="anytime_setup_qr_missing_title">Chýba kalibračný QR kód</string>
+    <string name="anytime_setup_qr_missing_message">Bez kalibračného QR kódu z obalu senzora môže aplikácia hodnoty iba odhadovať. Hodnoty glukózy môžu byť oveľa nižšie alebo vyššie ako skutočné.</string>
+    <string name="anytime_setup_qr_missing_continue">Pokračovať bez QR kódu</string>
+    <string name="anytime_setup_qr_use_with">Použiť s %1$s</string>
+    <string name="anytime_setup_qr_waiting">Tento kód sa zatiaľ nepoužíva. Senzor sa tu zobrazí, keď sa nájde. Ak je k senzoru pripojená iná aplikácia, najprv ju zatvorte.</string>
+    <string name="calibration_signal_too_low">Nekalibrované: signál senzora je na kalibráciu príliš slabý.</string>
     <string name="previous_sensors">Predchádzajúce senzory</string>
     <string name="previous_sensor_visible">Zobraziť v grafoch</string>
     <string name="sensor_line_labels">Označenia senzorov na krivkách</string>

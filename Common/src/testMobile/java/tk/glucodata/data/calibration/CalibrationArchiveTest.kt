@@ -52,6 +52,17 @@ class CalibrationArchiveTest {
     }
 
     @Test
+    fun aReadingAtTheSensorsFloorCannotBeCalibratedAgainst() = runBlocking {
+        val floorAt = 60 * 60_000L
+        tk.glucodata.IntegratedStockBaseline.recordFloor(serial, floorAt)
+
+        assertFalse(CalibrationManager.addCalibration(floorAt, 40f, 35f, 80f, sensorId = serial))
+        assertFalse(CalibrationManager.hasActiveCalibration(false, serial))
+
+        assertTrue(CalibrationManager.addCalibration(floorAt + 30 * 60_000L, 90f, 90f, 100f, sensorId = serial))
+    }
+
+    @Test
     fun archivingKeepsTheRowsAndLeavesOtherSensorsAlone() = runBlocking {
         CalibrationManager.addCalibration(1_000L, 6f, 6f, 7f, sensorId = serial)
         CalibrationManager.addCalibration(2_000L, 6f, 6f, 8f, sensorId = "3MH01M0MWYR")

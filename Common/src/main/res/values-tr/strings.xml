@@ -3738,6 +3738,13 @@ Tamam\'a basmak bağlantı için QR kod görüntüleyecektir. QR kodu diğer tel
     <string name="anytime_setup_qr_invalid">Bu, geçerli bir Anytime kalibrasyon QR kodu değil. QR kodu olmadan devam etmek için alanı temizleyin veya sensörün kalibrasyon QR kodunu tarayın.</string>
     <string name="anytime_setup_qr_wrong_label">Bu bir kalibrasyon QR kodu değil, ürün/UDI etiketi gibi görünüyor. QR kodu olmadan devam etmek için alanı temizleyin veya sensörün kalibrasyon QR kodunu tarayın.</string>
     <string name="anytime_setup_qr_accepted">Kalibrasyon QR kodu kabul edildi · K=%1$s R=%2$s · %3$d gün</string>
+    <string name="anytime_setup_qr_accepted_kr">Kalibrasyon QR kodu kabul edildi · K=%1$s R=%2$s</string>
+    <string name="anytime_setup_qr_missing_title">Kalibrasyon QR kodu eksik</string>
+    <string name="anytime_setup_qr_missing_message">Sensör ambalajındaki kalibrasyon QR kodu olmadan uygulama yalnızca tahmin yapabilir. Glikoz değerleri gerçekte olduğundan çok daha düşük veya yüksek görünebilir.</string>
+    <string name="anytime_setup_qr_missing_continue">QR kodu olmadan devam et</string>
+    <string name="anytime_setup_qr_use_with">%1$s ile kullan</string>
+    <string name="anytime_setup_qr_waiting">Bu kod henüz kullanılmıyor. Sensörünüz bulunduğunda burada görünecek. Sensöre başka bir uygulama bağlıysa önce o uygulamayı kapatın.</string>
+    <string name="calibration_signal_too_low">Kalibre edilmedi: sensör sinyali kalibrasyon için çok zayıf.</string>
     <string name="heart_rate_chart_title">Grafikte nabız</string>
     <string name="heart_rate_chart_desc">Health Connect nabız verisi</string>
     <string name="heart_rate_chart_off">Kapalı</string>

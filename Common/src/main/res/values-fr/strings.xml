@@ -3718,6 +3718,13 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="anytime_setup_qr_invalid">Ce code QR de calibration Anytime est invalide. Effacez le champ pour continuer sans code QR ou scannez le code QR de calibration du capteur.</string>
     <string name="anytime_setup_qr_wrong_label">Il semble s’agir d’une étiquette produit/UDI, et non d’un code QR de calibration. Effacez le champ pour continuer sans code QR ou scannez le code QR de calibration du capteur.</string>
     <string name="anytime_setup_qr_accepted">Code QR de calibration accepté · K=%1$s R=%2$s · %3$d j</string>
+    <string name="anytime_setup_qr_accepted_kr">Code QR de calibration accepté · K=%1$s R=%2$s</string>
+    <string name="anytime_setup_qr_missing_title">Code QR de calibration manquant</string>
+    <string name="anytime_setup_qr_missing_message">Sans le code QR de calibration figurant sur l’emballage du capteur, l’application ne peut que faire une estimation. Les valeurs de glucose peuvent être beaucoup trop basses ou trop élevées.</string>
+    <string name="anytime_setup_qr_missing_continue">Continuer sans code QR</string>
+    <string name="anytime_setup_qr_use_with">Utiliser avec %1$s</string>
+    <string name="anytime_setup_qr_waiting">Ce code n’est pas encore utilisé. Votre capteur apparaîtra ici dès qu’il sera détecté. Si une autre application est connectée au capteur, fermez-la d’abord.</string>
+    <string name="calibration_signal_too_low">Calibration non effectuée : le signal du capteur est trop faible.</string>
     <string name="heart_rate_chart_title">Fréquence cardiaque sur le graphique</string>
     <string name="heart_rate_chart_desc">Fréquence cardiaque de Health Connect</string>
     <string name="heart_rate_chart_off">Désactivé</string>

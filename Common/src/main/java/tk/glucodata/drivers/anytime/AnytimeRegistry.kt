@@ -177,6 +177,16 @@ object AnytimeRegistry {
         prefs(c).edit().putLong(AnytimeConstants.PREF_TIMELINE_START_AT_PREFIX + id, ms).apply()
     }
 
+    /**
+     * True once this driver has run for [sensorId], also after the sensor is removed. Its
+     * Auto history is stored with the user's calibration already applied, so whoever reads
+     * it back must not apply that calibration again.
+     */
+    @JvmStatic fun hasStoredHistory(c: Context?, sensorId: String): Boolean =
+        c != null && prefs(c).contains(
+            AnytimeConstants.PREF_TIMELINE_START_AT_PREFIX + AnytimeConstants.canonicalSensorId(sensorId)
+        )
+
     @JvmStatic fun loadWarmupStartedAt(c: Context, id: String): Long =
         prefs(c).getLong(AnytimeConstants.PREF_WARMUP_STARTED_AT_PREFIX + id, 0L)
     @JvmStatic fun saveWarmupStartedAt(c: Context, id: String, ms: Long) {
@@ -196,6 +206,15 @@ object AnytimeRegistry {
         // The device name participates in findRecord matching — resolution may change.
         tk.glucodata.SensorIdentity.invalidateCaches()
     }
+
+    /** [names] as seen now, unless only the stored name identifies the sensor family. */
+    @JvmStatic fun bestDeviceName(c: Context?, sensorId: String, vararg names: String?): String =
+        AnytimeConstants.resolveHandshakeName(
+            cachedName = c?.let { loadDeviceName(it, AnytimeConstants.canonicalSensorId(sensorId)) },
+            connectedName = names.getOrNull(0),
+            activeName = names.getOrNull(1),
+            serial = null,
+        )
 
     @JvmStatic fun loadTransmitterVersion(c: Context, id: String): String =
         prefs(c).getString(AnytimeConstants.PREF_TRANSMITTER_VERSION_PREFIX + id, null).orEmpty()
@@ -567,9 +586,9 @@ object AnytimeRegistry {
         return findRecord(c, parsed.sensorId)
     }
 
-    /** Reload imported state into the current CT5 callback and open a fresh GATT session. */
+    /** Reload saved state (CT5 credentials, a scanned code) into the running callback and open a fresh GATT session. */
     @JvmStatic
-    fun reconnectAfterCt5CredentialImport(c: Context, sensorId: String) {
+    fun reloadAndReconnect(c: Context, sensorId: String) {
         val callback = SensorBluetooth.gattcallbacks.firstOrNull { candidate ->
             val driver = candidate as? AnytimeDriver ?: return@firstOrNull false
             SensorIdentity.matches(candidate.SerialNumber, sensorId) ||
@@ -688,6 +707,10 @@ object AnytimeRegistry {
         editor.putString(AnytimeConstants.PREF_TEMPERATURE_HISTORY_PREFIX + id, encoded).apply()
     }
 
+    /**
+     * Two keys survive on purpose: the timeline start ([hasStoredHistory]) and the device
+     * name, because a re-added transmitter may advertise only a generic one.
+     */
     private fun clearPerSensorState(context: Context, sensorId: String) {
         prefs(context).edit().apply {
             remove(AnytimeConstants.PREF_QR_CONTENT_PREFIX + sensorId)
@@ -698,7 +721,6 @@ object AnytimeRegistry {
             remove(AnytimeConstants.PREF_SENSOR_START_AT_PREFIX + sensorId)
             remove(AnytimeConstants.PREF_WARMUP_STARTED_AT_PREFIX + sensorId)
             remove(AnytimeConstants.PREF_VOLTAGE_PREFIX + sensorId)
-            remove(AnytimeConstants.PREF_DEVICE_NAME_PREFIX + sensorId)
             remove(AnytimeConstants.PREF_TRANSMITTER_VERSION_PREFIX + sensorId)
             remove(AnytimeConstants.PREF_BOUND_PREFIX + sensorId)
             remove(AnytimeConstants.PREF_REF_BG_MGDL_TIMES10_PREFIX + sensorId)
@@ -782,7 +804,9 @@ object AnytimeRegistry {
             displayName = safeName,
         )
 
-        deviceName?.takeIf { it.isNotBlank() }?.let { saveDeviceName(context, sensorId, it) }
+        deviceName?.takeIf { it.isNotBlank() }?.let {
+            saveDeviceName(context, sensorId, bestDeviceName(context, sensorId, it))
+        }
 
         if (normalizedQr.isNotEmpty()) {
             saveQrContent(context, sensorId, normalizedQr)

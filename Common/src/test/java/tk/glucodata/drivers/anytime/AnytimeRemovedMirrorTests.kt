@@ -27,6 +27,7 @@ import tk.glucodata.Notify
 import tk.glucodata.SensorBluetooth
 import tk.glucodata.SensorIdentity
 import tk.glucodata.SuperGattCallback
+import tk.glucodata.drivers.ManagedSensorRuntime
 
 private const val SENSOR_ID = "AABBCCDDEE01"
 private const val ADDRESS = "AA:BB:CC:DD:EE:01"
@@ -87,7 +88,7 @@ class AnytimeRemovedMirrorTests {
         // Also cover import over an existing callback that already holds a native pointer.
         manager.dataptr = 42L
         assertEquals(SENSOR_ID, AnytimeRegistry.importCt5Credentials(Applic.app, credentials)?.sensorId)
-        AnytimeRegistry.reconnectAfterCt5CredentialImport(Applic.app, SENSOR_ID)
+        AnytimeRegistry.reloadAndReconnect(Applic.app, SENSOR_ID)
         assertNull(SensorIdentity.resolveMainSensor())
         assertTrue(AnytimeMirrorTestNatives.events.isEmpty())
 
@@ -246,6 +247,141 @@ class AnytimeRemovedMirrorTests {
         assertNull(SensorIdentity.resolveMainSensor())
     }
 
+    @Test
+    fun aFlooredReadingIsStoredWithoutTheUsersCalibration() {
+        CalibrationAccess.register(object : CalibrationProvider {
+            override fun hasActiveCalibration(isRawMode: Boolean, sensorId: String?) = true
+
+            override fun getCalibratedValue(
+                value: Float, timestamp: Long, isRawMode: Boolean, emitDiagnostics: Boolean, sensorId: String?,
+            ) = value
+
+            override fun getIntegratedCalibratedSeries(
+                values: FloatArray, timestamps: LongArray, isRawMode: Boolean, sensorId: String?,
+            ) = FloatArray(values.size) { values[it] + 40f }
+        })
+        fun stored(result: AnytimeAlgorithm.Result): Float {
+            var room = floatArrayOf()
+            commitReading(live = false, result = result)
+            withRoomStore({ room = it }) { flushHistory() }
+            return room.single()
+        }
+        try {
+            assertEquals(150f, stored(reading), 0.01f)
+            val floor = reading.copy(glucoseId = 401, mmol = 2.2f, mgdlTimes10 = 396, atFloor = true)
+            assertEquals(39.6f, stored(floor), 0.01f)
+        } finally {
+            CalibrationAccess.unregisterForTests()
+        }
+    }
+
+    @Test
+    fun removalKeepsCalibrationOwnershipOfTheStoredHistory() {
+        val neverUsed = "AABBCCDDEE02"
+        manager.restoreFromPersistence(Applic.app)
+        commitReading()
+        persistState()
+
+        SensorBluetooth.gattcallbacks.remove(manager)
+        AnytimeRegistry.removeSensor(Applic.app, SENSOR_ID)
+
+        assertNull(ManagedSensorRuntime.resolveDriver(SENSOR_ID))
+        assertTrue(ManagedSensorRuntime.integratesUserCalibration(SENSOR_ID, false))
+        assertFalse(ManagedSensorRuntime.integratesUserCalibration(SENSOR_ID, true))
+        assertFalse(ManagedSensorRuntime.integratesUserCalibration(neverUsed, false))
+    }
+
+    @Test
+    fun aReAddedSensorKeepsItsFamilyWhenItAdvertisesAGenericName() {
+        val address = "AA:BB:CC:DD:EE:03"
+        val id = "AABBCCDDEE03"
+        fun add(name: String) = AnytimeRegistry.addSensor(Applic.app, name, address, name, connectNow = false)
+        add("SN9900000001")
+        AnytimeRegistry.removeSensor(Applic.app, id)
+        assertEquals("SN9900000001", AnytimeRegistry.bestDeviceName(Applic.app, address, "Generic", null))
+
+        add("Generic")
+
+        assertEquals("SN9900000001", AnytimeRegistry.loadDeviceName(Applic.app, id))
+        assertEquals("", AnytimeRegistry.loadQrContent(Applic.app, id))
+        // A name that identifies the sensor still replaces the stored one.
+        add("SN9600000002")
+        assertEquals("SN9600000002", AnytimeRegistry.loadDeviceName(Applic.app, id))
+        // Nothing stored: the generic name is all there is.
+        assertEquals("Generic", AnytimeRegistry.bestDeviceName(Applic.app, "AABBCCDDEE04", "Generic"))
+    }
+
+    /** A CT3 with its factory code, joined at id 700 of a session. */
+    private fun ct3Manager(id: String, address: String): AnytimeBleManager {
+        AnytimeRegistry.addSensor(
+            Applic.app, "SN9900000001", address, "SN9900000001", "A340100000000128070I2", connectNow = false,
+        )
+        return AnytimeBleManager(id, 0L).also {
+            it.restoreFromPersistence(Applic.app)
+            setField(it, "glucoseTimelineStartAtMs", System.currentTimeMillis() - 700 * 180_000L)
+            setField(it, "sensorStartAtMs", System.currentTimeMillis() - 700 * 180_000L)
+        }
+    }
+
+    private fun setField(target: AnytimeBleManager, name: String, value: Any) =
+        AnytimeBleManager::class.java.getDeclaredField(name).apply { isAccessible = true }.set(target, value)
+
+    private fun quit(target: AnytimeBleManager) {
+        target.setPause(true)
+        (AnytimeBleManager::class.java.getDeclaredField("handlerThread").apply { isAccessible = true }
+            .get(target) as HandlerThread).quit()
+    }
+
+    @Test
+    fun ct3HistoryIsStoredFromTheCt3AlgorithmAndRedoneOnceComplete() {
+        val ct3 = ct3Manager("AABBCCDDEE05", "AA:BB:CC:DD:EE:05")
+        val session = (0..700).map { AnytimeRawRecord(0, it, 12f, 12f, 33f, ByteArray(0)) }
+        fun pull(reason: String, records: List<AnytimeRawRecord>) {
+            setField(ct3, "historyBackfillReason", reason)
+            AnytimeBleManager::class.java
+                .getDeclaredMethod("processRawRecords", List::class.java, Boolean::class.javaPrimitiveType)
+                .apply { isAccessible = true }.invoke(ct3, records, false)
+        }
+        val stored = mutableListOf<List<Float>>()
+        try {
+            withRoomStore({ stored += it.toList() }) {
+                pull("post-live-anchor(recent)", session.filter { it.glucoseId > 676 })
+                pull("post-live-anchor(older-background)", session.filter { it.glucoseId <= 676 })
+                AnytimeBleManager::class.java.getDeclaredMethod("redoProvisionalCt3History")
+                    .apply { isAccessible = true }.invoke(ct3)
+            }
+        } finally {
+            quit(ct3)
+        }
+
+        // 12 nA at K 1.28 is 113 mg/dL once settled; the simple formula made it 280.
+        val (tail, _, redone) = stored
+        assertEquals(24, tail.size)
+        assertTrue("tail alone: ${tail.first()}", tail.first() in 140f..170f)
+        assertEquals(24, redone.size)
+        redone.forEach { assertEquals(113f, it, 3f) }
+    }
+
+    @Test
+    fun aCt3IsRatedByItsFamilyWhenTheCodeNamesNoLifetime() {
+        val ct3 = ct3Manager("AABBCCDDEE06", "AA:BB:CC:DD:EE:06")
+        try {
+            assertEquals(14L * 24 * 60 * 60 * 1000, ct3.getOfficialEndMs() - ct3.getStartTimeMs())
+        } finally {
+            quit(ct3)
+        }
+    }
+
+    private fun persistState() {
+        AnytimeBleManager::class.java.getDeclaredMethod("persistAlgorithmState")
+            .apply { isAccessible = true }.invoke(manager)
+    }
+
+    private fun flushHistory() {
+        AnytimeBleManager::class.java.getDeclaredMethod("flushPendingHistoryRoomImports")
+            .apply { isAccessible = true }.invoke(manager)
+    }
+
     private fun assertDoesNotMirrorAfterRetirement(retire: () -> Unit) {
         flushHistoryWithRoomStore(retire)
         assertEquals(listOf("room"), AnytimeMirrorTestNatives.events)
@@ -283,7 +419,11 @@ class AnytimeRemovedMirrorTests {
         }
     }
 
-    private fun commitReading(expected: Boolean = true, live: Boolean = true) {
+    private fun commitReading(
+        expected: Boolean = true,
+        live: Boolean = true,
+        result: AnytimeAlgorithm.Result = reading,
+    ) {
         val method = AnytimeBleManager::class.java.getDeclaredMethod(
             "commitReading",
             AnytimeAlgorithm.Result::class.java,
@@ -293,7 +433,7 @@ class AnytimeRemovedMirrorTests {
             Boolean::class.javaPrimitiveType,
             Boolean::class.javaPrimitiveType,
         ).apply { isAccessible = true }
-        assertEquals(expected, method.invoke(manager, reading, System.currentTimeMillis(), Applic.app, live, !live, false))
+        assertEquals(expected, method.invoke(manager, result, System.currentTimeMillis(), Applic.app, live, !live, false))
     }
 }
 

@@ -1,0 +1,61 @@
+package tk.glucodata.ui.setup
+
+import android.app.Application
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import tk.glucodata.R
+import tk.glucodata.drivers.anytime.AnytimeConstants
+
+/** A scanned code used to show its K/R and stop there: nothing said it still had to be tied to a sensor. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [33], application = Application::class, qualifiers = "en-w320dp-h720dp-mdpi")
+class AnytimeSetupQrTests {
+    @get:Rule val compose = createComposeRule()
+
+    private fun candidate(address: String, name: String, likely: Boolean = true) = AnytimeScanCandidate(
+        address = address,
+        displayName = name,
+        isLikelyAnytime = likely,
+        advertisesPrimaryService = false,
+        familyEntry = AnytimeConstants.resolveFamily(name),
+    )
+
+    private val added = candidate("AA:BB:CC:DD:EE:01", "SN9900000001")
+
+    @Test
+    fun anAddedSensorIsOfferedOnceEvenWhenItIsAlsoInRange() {
+        val inRange = listOf(
+            candidate("aa:bb:cc:dd:ee:01", "Generic"),
+            candidate("AA:BB:CC:DD:EE:02", "SN9600000002"),
+            candidate("AA:BB:CC:DD:EE:03", "Headphones", likely = false),
+        )
+        assertEquals(listOf("SN9900000001", "SN9600000002"), anytimeQrTargets(listOf(added), inRange).map { it.displayName })
+    }
+
+    @Test
+    fun aScannedCodeOffersTheSensorToUseItWith() {
+        var used: AnytimeScanCandidate? = null
+        compose.setContent { MaterialTheme { Column { AnytimeQrNextStep(listOf(added)) { used = it } } } }
+        compose.onNodeWithText("Use with SN9900000001").assertIsDisplayed().assertHasClickAction().performClick()
+        assertEquals(added, used)
+    }
+
+    @Test
+    fun withoutASensorItSaysTheCodeIsNotInUse() {
+        compose.setContent { MaterialTheme { Column { AnytimeQrNextStep(emptyList()) {} } } }
+        val waiting = RuntimeEnvironment.getApplication().getString(R.string.anytime_setup_qr_waiting)
+        compose.onNodeWithText(waiting).assertIsDisplayed()
+    }
+}

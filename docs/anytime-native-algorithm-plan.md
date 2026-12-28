@@ -768,3 +768,16 @@ Implemented:
   reuses `"SN06"` as its nameStart and must be excluded from that comparison.
   This is a **classification** fix only — no CT3/CT2.5/CT4/CT5 kernel behaviour
   changed, so the P5 hold still stands.
+- 2026-12-28: **CT3 port: three runtime faults behind "lower/other values than the vendor
+  app" (#88).** Found by running the port past the 200-sample fixture:
+  (1) `G_COUNT` grew past the 240-sample ring, so `postStats` read beyond it and threw from
+  sample 262 on; `compute` then fell back to LINEAR for good, which with a factory K reads
+  roughly 1.6-2x high. The count now stops at 240 (its only other use is `> 0x28`).
+  (2) The fingerstick flag `0x80` was set on every record from the target id on. The port
+  takes the reference as that record's glucose, so the output stayed pinned to it (Iw 12 to
+  24 nA: 140 mg/dL throughout). It is now attached once, within 5 records of its target.
+  (3) The port was fed live records only. Its warm-up gain (0.7 to 1.0 over 600 records)
+  then starts wherever the app joins, up to 43 % high, and pulled history was LINEAR. The
+  state is now rebuilt from the cached raw records, and history goes through the same chain.
+  Checked by simulation and unit tests only: no vendor-oracle run beyond 200 samples, and
+  no comparison on a real sensor. The first live reading after joining is still a cold one.
