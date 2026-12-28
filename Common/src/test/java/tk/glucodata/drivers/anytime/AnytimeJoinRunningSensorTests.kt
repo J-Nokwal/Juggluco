@@ -21,11 +21,13 @@ import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowBluetoothDevice
 import org.robolectric.shadows.ShadowBluetoothGatt
 import tk.glucodata.Applic
+import tk.glucodata.SensorBluetooth
 import tk.glucodata.SuperGattCallback
 
 private const val ID = "AABBCCDDEE0A"
 private const val ADDRESS = "AA:BB:CC:DD:EE:0A"
 private const val NAME = "SN9900000001"
+private const val CODE = "B120900000000128070X9"
 
 /** What a running SN99 (V1300) answered to 11 55 AA 10. */
 private val RUNNING_REPLY = intArrayOf(0x11, 0, 1, 0, 0, 0, 0, 0, 0, 0x04, 0x1A, 0, 0x22, 0x52)
@@ -125,11 +127,45 @@ class AnytimeJoinRunningSensorTests {
         assertEquals(listOf(0x20), opcodes())
     }
 
-    @Test
-    fun aReAddedSensorDoesNotReuseTheOldTimeline() {
+    /** Disconnecting keeps all of this; only deleting the history clears it. */
+    private fun leaveAnEarlierSessionBehind() {
         AnytimeRegistry.saveTimelineStartAt(Applic.app, ID, 1_000L)
+        AnytimeRegistry.saveSensorStartAt(Applic.app, ID, 1_000L)
+        AnytimeRegistry.saveLastGlucoseId(Applic.app, ID, 230)
+        AnytimeRegistry.saveBound(Applic.app, ID, true)
+        AnytimeRegistry.saveQrContent(Applic.app, ID, CODE)
+    }
+
+    @Test
+    fun joiningDropsWhatAnEarlierSessionLeftButKeepsTheCode() {
+        leaveAnEarlierSessionBehind()
         handshake(joinRunning = true)
+        answer(*RUNNING_REPLY)
+
+        assertEquals(listOf(0x11, 0x0F), opcodes())
         assertEquals(0L, field("glucoseTimelineStartAtMs").getLong(manager))
-        assertTrue(AnytimeRegistry.hasStoredHistory(Applic.app, ID))
+        assertEquals(-1, field("lastGlucoseId").getInt(manager))
+        assertFalse("nothing is dated from the old start", field("historyBackfillActive").getBoolean(manager))
+        assertEquals(CODE, AnytimeRegistry.loadQrContent(Applic.app, ID))
+        assertTrue("stored readings are still known", AnytimeRegistry.hasStoredHistory(Applic.app, ID))
+    }
+
+    @Test
+    fun aNewSensorOnATransmitterUsedBeforeIsStarted() {
+        leaveAnEarlierSessionBehind()
+        handshake(joinRunning = false)
+        assertEquals(listOf(0x20), opcodes())
+    }
+
+    @Test
+    fun onlyASensorThisPhoneIsRunningCountsAsRunningHere() {
+        handshake(joinRunning = true)
+        assertFalse(AnytimeRegistry.isRunningHere(ID))
+        SensorBluetooth.gattcallbacks.add(manager)
+        try {
+            assertTrue(AnytimeRegistry.isRunningHere(ID))
+        } finally {
+            SensorBluetooth.gattcallbacks.remove(manager)
+        }
     }
 }

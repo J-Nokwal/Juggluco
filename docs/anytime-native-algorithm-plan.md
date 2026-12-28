@@ -790,6 +790,7 @@ Implemented:
   its own MTU exchange (247) on connecting; discovering on that callback is dropped by the
   stack. Init (0x06) restarts a worn sensor at record 0 with a new warm-up, so adding one
   now asks whether it is already worn and, if so, only sends the bind-state query (0x11).
+  Either answer drops the ids and start time an earlier session left (disconnecting keeps them).
   A running sensor answered `11 00 01 00 00 00 00 00 00 04 1A 00 22 52` (byte 2 = bound)
   on a reconnect and its record ids carried on. Joining from a second phone, and the reply
   of a sensor that is not running, have not been seen on hardware.

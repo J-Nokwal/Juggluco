@@ -72,11 +72,11 @@ class AnytimeSetupQrTests {
     }
 
     @Test
-    fun onlyAnUnknownSensorOfTheSn99FamilyIsAskedAbout() {
+    fun anSn99FamilySensorThisPhoneIsNotRunningIsAskedAbout() {
         val context = RuntimeEnvironment.getApplication()
         assertTrue(asksWhetherRunning(context, added))
         assertFalse(asksWhetherRunning(context, candidate("AA:BB:CC:DD:EE:02", "SN5600000002")))
         AnytimeRegistry.saveBound(context, AnytimeConstants.canonicalSensorId(added.address), true)
-        assertFalse(asksWhetherRunning(context, added))
+        assertTrue("disconnected, its state kept", asksWhetherRunning(context, added))
     }
 }

@@ -134,7 +134,7 @@ fun AnytimeSetupWizard(
         )
     }
 
-    fun addDevice(candidate: AnytimeScanCandidate, joinRunning: Boolean = false) {
+    fun addDevice(candidate: AnytimeScanCandidate, joinRunning: Boolean? = null) {
         selectedLabel = candidate.displayName.ifBlank { candidate.address }
         currentStep = AnytimeSetupStep.CONNECTING
         scope.launch {
@@ -159,7 +159,7 @@ fun AnytimeSetupWizard(
                     return@launch
                 }
                 // A driver that is already running only reads these when it is reloaded.
-                if (normalizedQr != null || joinRunning) AnytimeRegistry.reloadAndReconnect(context, sensorId)
+                if (normalizedQr != null || joinRunning != null) AnytimeRegistry.reloadAndReconnect(context, sensorId)
                 else AnytimeRegistry.connectSensor(context, sensorId)
                 delay(2000)
                 currentStep = AnytimeSetupStep.SUCCESS
@@ -735,12 +735,12 @@ internal fun AnytimeQrNextStep(targets: List<AnytimeScanCandidate>, onUse: (Anyt
     }
 }
 
-/** A sensor this phone already knows is never restarted; the restart on init was seen on SN99, so ask for its family. */
+/** A sensor this phone is running is never restarted; the restart on init was seen on SN99, so ask for its family. */
 internal fun asksWhetherRunning(context: Context, candidate: AnytimeScanCandidate): Boolean {
     val sensorId = AnytimeConstants.canonicalSensorId(candidate.address)
     val name = AnytimeRegistry.bestDeviceName(context, sensorId, candidate.displayName)
     return AnytimeConstants.resolveFamily(name).family == AnytimeConstants.Family.CT3_ULTRASONIC &&
-        !AnytimeRegistry.loadBound(context, sensorId)
+        !AnytimeRegistry.isRunningHere(sensorId)
 }
 
 /** The transmitter cannot tell a sensor worn for days from a new one put on it, so ask. */

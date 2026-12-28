@@ -776,9 +776,11 @@ object AnytimeRegistry {
      *
      * If [connectNow] is true, immediately schedule a BLE connect attempt.
      *
-     * If [joinRunning] is true, the user is already wearing this sensor. It is then treated
-     * like a reconnect, which asks for the bind state (0x11) instead of sending init: init
-     * restarts a running session at record 0, with a new warm-up.
+     * [joinRunning] is the user's answer to whether they already wear this sensor, or null if
+     * they were not asked. If they do, it is treated like a reconnect, which asks for the bind
+     * state (0x11) instead of sending init: init restarts a running session at record 0, with a
+     * new warm-up. Either answer drops what an earlier session left behind, because
+     * disconnecting keeps it and its ids and start time would misdate this one.
      */
     @JvmStatic
     @JvmOverloads
@@ -789,11 +791,11 @@ object AnytimeRegistry {
         deviceName: String? = null,
         qrCodeContent: String? = null,
         connectNow: Boolean = true,
-        joinRunning: Boolean = false,
+        joinRunning: Boolean? = null,
     ): String? {
         val normalizedAddress = address?.trim().orEmpty()
-        val normalizedQr = qrCodeContent?.trim().orEmpty()
-        if (normalizedAddress.isEmpty() && normalizedQr.isEmpty() && deviceName.isNullOrBlank()) {
+        val scannedQr = qrCodeContent?.trim().orEmpty()
+        if (normalizedAddress.isEmpty() && scannedQr.isEmpty() && deviceName.isNullOrBlank()) {
             Log.w(TAG, "addSensor: no address, QR, or device name provided")
             return null
         }
@@ -813,7 +815,16 @@ object AnytimeRegistry {
             saveDeviceName(context, sensorId, bestDeviceName(context, sensorId, it))
         }
 
-        if (joinRunning) saveBound(context, sensorId, true)
+        val normalizedQr = if (joinRunning != null) {
+            val keptQr = scannedQr.ifEmpty { loadQrContent(context, sensorId) }
+            clearPerSensorState(context, sensorId)
+            AnytimeAlgorithm.clearCalibratorState(sensorId)
+            AnytimeAlgorithm.clearNativePortState(sensorId)
+            saveBound(context, sensorId, joinRunning)
+            keptQr
+        } else {
+            scannedQr
+        }
 
         if (normalizedQr.isNotEmpty()) {
             if (loadQrContent(context, sensorId) != normalizedQr) {
@@ -845,6 +856,13 @@ object AnytimeRegistry {
         if (connectNow) connectSensor(context, sensorId)
         ManagedSensorUiSignals.markDeviceListDirty()
         return sensorId
+    }
+
+    /** True while this phone runs [sensorId]. A disconnected sensor keeps its saved state, but does not run. */
+    @JvmStatic
+    fun isRunningHere(sensorId: String): Boolean = SensorBluetooth.gattcallbacks.any { cb ->
+        cb is AnytimeDriver &&
+            (SensorIdentity.matches(cb.SerialNumber, sensorId) || cb.matchesManagedSensorId(sensorId))
     }
 
     /** Spin up a BLE callback for the given sensor and request a connect. */
