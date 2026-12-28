@@ -3759,6 +3759,10 @@ Als je op OK drukt, wordt er een verbinding gemaakt op deze telefoon en wordt er
     <string name="anytime_setup_qr_missing_continue">Doorgaan zonder QR-code</string>
     <string name="anytime_setup_qr_use_with">Gebruiken met %1$s</string>
     <string name="anytime_setup_qr_waiting">Deze code is nog niet in gebruik. Je sensor verschijnt hier zodra deze is gevonden. Als een andere app met de sensor is verbonden, sluit die app dan eerst.</string>
+    <string name="anytime_setup_running_title">Draagt u deze sensor al?</string>
+    <string name="anytime_setup_running_message">Als hij al actief is, laat hem dan doorlopen: opnieuw starten herhaalt de opwarmtijd. Kies ‘Nieuwe sensor’ alleen als u hem net hebt aangebracht.</string>
+    <string name="anytime_setup_running_keep">Laten doorlopen</string>
+    <string name="anytime_setup_running_new">Nieuwe sensor</string>
     <string name="calibration_signal_too_low">Niet gekalibreerd: het sensorsignaal is te zwak om te kalibreren.</string>
     <string name="heart_rate_chart_title">Hartslag in grafiek</string>
     <string name="heart_rate_chart_desc">Hartslag uit Health Connect</string>

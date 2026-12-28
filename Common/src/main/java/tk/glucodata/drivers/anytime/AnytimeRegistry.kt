@@ -775,6 +775,10 @@ object AnytimeRegistry {
      * persist K/R + chemistry IDs for later use during the BLE handshake.
      *
      * If [connectNow] is true, immediately schedule a BLE connect attempt.
+     *
+     * If [joinRunning] is true, the user is already wearing this sensor. It is then treated
+     * like a reconnect, which asks for the bind state (0x11) instead of sending init: init
+     * restarts a running session at record 0, with a new warm-up.
      */
     @JvmStatic
     @JvmOverloads
@@ -785,6 +789,7 @@ object AnytimeRegistry {
         deviceName: String? = null,
         qrCodeContent: String? = null,
         connectNow: Boolean = true,
+        joinRunning: Boolean = false,
     ): String? {
         val normalizedAddress = address?.trim().orEmpty()
         val normalizedQr = qrCodeContent?.trim().orEmpty()
@@ -807,6 +812,8 @@ object AnytimeRegistry {
         deviceName?.takeIf { it.isNotBlank() }?.let {
             saveDeviceName(context, sensorId, bestDeviceName(context, sensorId, it))
         }
+
+        if (joinRunning) saveBound(context, sensorId, true)
 
         if (normalizedQr.isNotEmpty()) {
             if (loadQrContent(context, sensorId) != normalizedQr) {

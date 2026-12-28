@@ -548,7 +548,9 @@ class AnytimeBleManager(
         val persistedLastGlucoseId = AnytimeRegistry.loadLastGlucoseId(context, id)
         sensorStartAtMs = AnytimeRegistry.loadSensorStartAt(context, id)
         glucoseTimelineStartAtMs = restoredTimelineStartMs(
-            persistedTimelineStartMs = AnytimeRegistry.loadTimelineStartAt(context, id),
+            // It outlives removal (hasStoredHistory), but anchors nothing once the ids are gone.
+            persistedTimelineStartMs =
+                if (persistedLastGlucoseId >= 0) AnytimeRegistry.loadTimelineStartAt(context, id) else 0L,
             persistedSensorStartMs = sensorStartAtMs,
             persistedLastGlucoseId = persistedLastGlucoseId,
         )
@@ -3653,13 +3655,20 @@ class AnytimeBleManager(
             armPullFallback()
             armNoDataWatchdog()
             requestTelemetryAfterReconnectLivePushes()
-            if (!maybeResumeInterruptedBackfill()) {
+            if (!hasUsableHistoryTimeline()) {
+                Log.i(TAG, "Joined a running session; history waits for the first live id to anchor its timeline")
+            } else if (!maybeResumeInterruptedBackfill()) {
                 handler.postDelayed({ startHistoryBackfill("post-reset(reconnect)", fromId = reconnectBackfillStartId()) }, 500L)
             }
             UiRefreshBus.requestStatusRefresh()
         } else {
             // Sensor lost binding — fall through to fresh handshake.
-            writeFrame(checkFrame(), "check(post-reset)")
+            if (familyEntry.family == AnytimeConstants.Family.CT3_ULTRASONIC) {
+                // As for a sensor added as new: the version decides the voltage switch.
+                writeFrame(transmitterFormalFrame(), "transmitterFormal(post-reset)")
+            } else {
+                writeFrame(checkFrame(), "check(post-reset)")
+            }
         }
     }
 

@@ -4043,6 +4043,10 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="anytime_setup_qr_missing_continue">Continue without QR code</string>
     <string name="anytime_setup_qr_use_with">Use with %1$s</string>
     <string name="anytime_setup_qr_waiting">This code is not in use yet. Your sensor will appear here when it is found. If another app is connected to the sensor, close that app first.</string>
+    <string name="anytime_setup_running_title">Are you already wearing this sensor?</string>
+    <string name="anytime_setup_running_message">If it is already running, keep it running: starting it again repeats the warm-up. Choose New sensor only for one you have just put on.</string>
+    <string name="anytime_setup_running_keep">Keep it running</string>
+    <string name="anytime_setup_running_new">New sensor</string>
     <string name="calibration_signal_too_low">Not calibrated: the sensor signal is too low to calibrate against.</string>
     <string name="heart_rate_chart_title">Heart rate on chart</string>
     <string name="heart_rate_chart_desc">Heart rate from Health Connect</string>

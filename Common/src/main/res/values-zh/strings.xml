@@ -3879,6 +3879,10 @@
     <string name="anytime_setup_qr_missing_continue">不使用二维码继续</string>
     <string name="anytime_setup_qr_use_with">用于 %1$s</string>
     <string name="anytime_setup_qr_waiting">此二维码尚未使用。找到传感器后，它会显示在这里。如果其他应用已连接该传感器，请先关闭该应用。</string>
+    <string name="anytime_setup_running_title">您已经佩戴此传感器了吗？</string>
+    <string name="anytime_setup_running_message">如果它已在运行，请让它继续运行：重新启动会重复预热。仅当您刚刚佩戴新的传感器时，才选择“新传感器”。</string>
+    <string name="anytime_setup_running_keep">继续运行</string>
+    <string name="anytime_setup_running_new">新传感器</string>
     <string name="calibration_signal_too_low">未校准：传感器信号过低，无法校准。</string>
     <string name="heart_rate_chart_title">图表上的心率</string>
     <string name="heart_rate_chart_desc">来自 Health Connect 的心率</string>

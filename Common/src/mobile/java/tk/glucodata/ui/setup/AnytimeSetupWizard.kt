@@ -119,6 +119,7 @@ fun AnytimeSetupWizard(
     var qrCodeContent by remember { mutableStateOf("") }
     var showManualQrEntry by remember { mutableStateOf(false) }
     var pendingWithoutQr by remember { mutableStateOf<AnytimeScanCandidate?>(null) }
+    var pendingRunning by remember { mutableStateOf<AnytimeScanCandidate?>(null) }
     var qrCardRequests by remember { mutableIntStateOf(0) }
     val qrValidation = validateAnytimeSetupQr(context, qrCodeContent)
 
@@ -133,7 +134,7 @@ fun AnytimeSetupWizard(
         )
     }
 
-    fun addDevice(candidate: AnytimeScanCandidate) {
+    fun addDevice(candidate: AnytimeScanCandidate, joinRunning: Boolean = false) {
         selectedLabel = candidate.displayName.ifBlank { candidate.address }
         currentStep = AnytimeSetupStep.CONNECTING
         scope.launch {
@@ -146,6 +147,7 @@ fun AnytimeSetupWizard(
                     deviceName = candidate.displayName.ifBlank { null },
                     qrCodeContent = normalizedQr,
                     connectNow = false,
+                    joinRunning = joinRunning,
                 )
                 if (sensorId == null) {
                     Toast.makeText(
@@ -156,8 +158,8 @@ fun AnytimeSetupWizard(
                     currentStep = AnytimeSetupStep.SCAN
                     return@launch
                 }
-                // A sensor that is already running only reads a new code when it reconnects.
-                if (normalizedQr != null) AnytimeRegistry.reloadAndReconnect(context, sensorId)
+                // A driver that is already running only reads these when it is reloaded.
+                if (normalizedQr != null || joinRunning) AnytimeRegistry.reloadAndReconnect(context, sensorId)
                 else AnytimeRegistry.connectSensor(context, sensorId)
                 delay(2000)
                 currentStep = AnytimeSetupStep.SUCCESS
@@ -173,6 +175,20 @@ fun AnytimeSetupWizard(
         }
     }
 
+    fun askOrAddDevice(candidate: AnytimeScanCandidate) {
+        if (asksWhetherRunning(context, candidate)) pendingRunning = candidate else addDevice(candidate)
+    }
+
+    pendingRunning?.let { candidate ->
+        AnytimeRunningSensorDialog(
+            onDismiss = { pendingRunning = null },
+            onAnswer = { running ->
+                pendingRunning = null
+                addDevice(candidate, joinRunning = running)
+            },
+        )
+    }
+
     pendingWithoutQr?.let { candidate ->
         AnytimeMissingQrDialog(
             onDismiss = { pendingWithoutQr = null },
@@ -182,7 +198,7 @@ fun AnytimeSetupWizard(
             },
             onContinue = {
                 pendingWithoutQr = null
-                addDevice(candidate)
+                askOrAddDevice(candidate)
             },
         )
     }
@@ -255,7 +271,7 @@ fun AnytimeSetupWizard(
                         if (!hasQr && AnytimeAlgorithm.isCt3Family(candidate.familyEntry)) {
                             pendingWithoutQr = candidate
                         } else {
-                            addDevice(candidate)
+                            askOrAddDevice(candidate)
                         }
                     }
                 )
@@ -717,6 +733,34 @@ internal fun AnytimeQrNextStep(targets: List<AnytimeScanCandidate>, onUse: (Anyt
             Text(stringResource(R.string.anytime_setup_qr_use_with, target.displayName.ifBlank { target.address }))
         }
     }
+}
+
+/** A sensor this phone already knows is never restarted; the restart on init was seen on SN99, so ask for its family. */
+internal fun asksWhetherRunning(context: Context, candidate: AnytimeScanCandidate): Boolean {
+    val sensorId = AnytimeConstants.canonicalSensorId(candidate.address)
+    val name = AnytimeRegistry.bestDeviceName(context, sensorId, candidate.displayName)
+    return AnytimeConstants.resolveFamily(name).family == AnytimeConstants.Family.CT3_ULTRASONIC &&
+        !AnytimeRegistry.loadBound(context, sensorId)
+}
+
+/** The transmitter cannot tell a sensor worn for days from a new one put on it, so ask. */
+@Composable
+internal fun AnytimeRunningSensorDialog(onDismiss: () -> Unit, onAnswer: (Boolean) -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.anytime_setup_running_title)) },
+        text = { Text(stringResource(R.string.anytime_setup_running_message)) },
+        confirmButton = {
+            Button(onClick = { onAnswer(true) }, shapes = ButtonDefaults.shapes(), contentPadding = ButtonDefaults.ContentPadding) {
+                Text(stringResource(R.string.anytime_setup_running_keep))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { onAnswer(false) }, shapes = ButtonDefaults.shapes(), contentPadding = ButtonDefaults.TextButtonContentPadding) {
+                Text(stringResource(R.string.anytime_setup_running_new))
+            }
+        }
+    )
 }
 
 /** Without the factory K/R a CT3 runs on a guessed slope, so do not let that happen unnoticed. */

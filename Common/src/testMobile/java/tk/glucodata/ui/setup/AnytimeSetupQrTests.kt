@@ -9,6 +9,8 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -17,6 +19,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import tk.glucodata.R
 import tk.glucodata.drivers.anytime.AnytimeConstants
+import tk.glucodata.drivers.anytime.AnytimeRegistry
 
 /** A scanned code used to show its K/R and stop there: nothing said it still had to be tied to a sensor. */
 @RunWith(RobolectricTestRunner::class)
@@ -57,5 +60,23 @@ class AnytimeSetupQrTests {
         compose.setContent { MaterialTheme { Column { AnytimeQrNextStep(emptyList()) {} } } }
         val waiting = RuntimeEnvironment.getApplication().getString(R.string.anytime_setup_qr_waiting)
         compose.onNodeWithText(waiting).assertIsDisplayed()
+    }
+
+    @Test
+    fun aWornSensorIsKeptRunningAndANewOneIsStarted() {
+        val answers = mutableListOf<Boolean>()
+        compose.setContent { MaterialTheme { AnytimeRunningSensorDialog(onDismiss = {}) { answers += it } } }
+        compose.onNodeWithText("Keep it running").assertIsDisplayed().performClick()
+        compose.onNodeWithText("New sensor").assertIsDisplayed().performClick()
+        assertEquals(listOf(true, false), answers)
+    }
+
+    @Test
+    fun onlyAnUnknownSensorOfTheSn99FamilyIsAskedAbout() {
+        val context = RuntimeEnvironment.getApplication()
+        assertTrue(asksWhetherRunning(context, added))
+        assertFalse(asksWhetherRunning(context, candidate("AA:BB:CC:DD:EE:02", "SN5600000002")))
+        AnytimeRegistry.saveBound(context, AnytimeConstants.canonicalSensorId(added.address), true)
+        assertFalse(asksWhetherRunning(context, added))
     }
 }

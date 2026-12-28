@@ -3830,6 +3830,10 @@ Durch Drücken von „OK“ wird eine Verbindung auf diesem Telefon hergestellt 
     <string name="anytime_setup_qr_missing_continue">Ohne QR-Code fortfahren</string>
     <string name="anytime_setup_qr_use_with">Mit %1$s verwenden</string>
     <string name="anytime_setup_qr_waiting">Dieser Code wird noch nicht verwendet. Ihr Sensor erscheint hier, sobald er gefunden wurde. Wenn eine andere App mit dem Sensor verbunden ist, schließen Sie diese zuerst.</string>
+    <string name="anytime_setup_running_title">Tragen Sie diesen Sensor bereits?</string>
+    <string name="anytime_setup_running_message">Wenn er bereits läuft, lassen Sie ihn weiterlaufen: Ein Neustart wiederholt die Aufwärmphase. Wählen Sie „Neuer Sensor“ nur, wenn Sie ihn gerade erst angelegt haben.</string>
+    <string name="anytime_setup_running_keep">Weiterlaufen lassen</string>
+    <string name="anytime_setup_running_new">Neuer Sensor</string>
     <string name="calibration_signal_too_low">Nicht kalibriert: Das Sensorsignal ist für eine Kalibrierung zu schwach.</string>
     <string name="heart_rate_chart_title">Herzfrequenz im Diagramm</string>
     <string name="heart_rate_chart_desc">Herzfrequenz aus Health Connect</string>

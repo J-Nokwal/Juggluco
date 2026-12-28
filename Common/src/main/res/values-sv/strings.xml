@@ -3717,6 +3717,10 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="anytime_setup_qr_missing_continue">Fortsätt utan QR-kod</string>
     <string name="anytime_setup_qr_use_with">Använd med %1$s</string>
     <string name="anytime_setup_qr_waiting">Koden används inte ännu. Sensorn visas här när den hittas. Om en annan app är ansluten till sensorn, stäng den appen först.</string>
+    <string name="anytime_setup_running_title">Bär du redan den här sensorn?</string>
+    <string name="anytime_setup_running_message">Om den redan är igång, låt den fortsätta: en omstart upprepar uppvärmningen. Välj ”Ny sensor” bara om du precis har satt på den.</string>
+    <string name="anytime_setup_running_keep">Låt den fortsätta</string>
+    <string name="anytime_setup_running_new">Ny sensor</string>
     <string name="calibration_signal_too_low">Inte kalibrerad: sensorsignalen är för svag för kalibrering.</string>
     <string name="heart_rate_chart_title">Puls i diagrammet</string>
     <string name="heart_rate_chart_desc">Puls från Health Connect</string>

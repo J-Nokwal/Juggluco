@@ -3778,6 +3778,10 @@
     <string name="anytime_setup_qr_missing_continue">Kontynuuj bez kodu QR</string>
     <string name="anytime_setup_qr_use_with">Użyj z %1$s</string>
     <string name="anytime_setup_qr_waiting">Ten kod nie jest jeszcze używany. Czujnik pojawi się tutaj po wykryciu. Jeśli z czujnikiem połączona jest inna aplikacja, najpierw ją zamknij.</string>
+    <string name="anytime_setup_running_title">Czy nosisz już ten sensor?</string>
+    <string name="anytime_setup_running_message">Jeśli już działa, pozostaw go włączonym: ponowne uruchomienie powtórzy rozgrzewanie. Wybierz „Nowy sensor” tylko wtedy, gdy właśnie go założono.</string>
+    <string name="anytime_setup_running_keep">Pozostaw włączony</string>
+    <string name="anytime_setup_running_new">Nowy sensor</string>
     <string name="calibration_signal_too_low">Nie skalibrowano: sygnał czujnika jest zbyt słaby do kalibracji.</string>
     <string name="heart_rate_chart_title">Tętno na wykresie</string>
     <string name="heart_rate_chart_desc">Tętno z Health Connect</string>

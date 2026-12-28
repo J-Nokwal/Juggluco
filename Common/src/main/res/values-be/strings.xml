@@ -3809,6 +3809,10 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="anytime_setup_qr_missing_continue">Працягнуць без QR-кода</string>
     <string name="anytime_setup_qr_use_with">Выкарыстаць з %1$s</string>
     <string name="anytime_setup_qr_waiting">Гэты код яшчэ не выкарыстоўваецца. Датчык з’явіцца тут, калі будзе знойдзены. Калі да датчыка падключана іншая праграма, спачатку закрыйце яе.</string>
+    <string name="anytime_setup_running_title">Вы ўжо носіце гэты датчык?</string>
+    <string name="anytime_setup_running_message">Калі ён ужо працуе, пакіньце яго працаваць: паўторны запуск зноў пачне прагрэў. Выбірайце «Новы датчык», толькі калі вы яго толькі што ўсталявалі.</string>
+    <string name="anytime_setup_running_keep">Пакінуць працаваць</string>
+    <string name="anytime_setup_running_new">Новы датчык</string>
     <string name="calibration_signal_too_low">Каліброўка не выканана: сігнал датчыка занадта слабы.</string>
     <string name="heart_rate_chart_title">Пульс на графіку</string>
     <string name="heart_rate_chart_desc">Пульс з Health Connect</string>

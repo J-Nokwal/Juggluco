@@ -3814,6 +3814,10 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="anytime_setup_qr_missing_continue">Продовжити без QR-коду</string>
     <string name="anytime_setup_qr_use_with">Використати з %1$s</string>
     <string name="anytime_setup_qr_waiting">Цей код ще не використовується. Сенсор з’явиться тут, коли його буде знайдено. Якщо до сенсора підключено інший застосунок, спершу закрийте його.</string>
+    <string name="anytime_setup_running_title">Ви вже носите цей датчик?</string>
+    <string name="anytime_setup_running_message">Якщо він уже працює, залиште його працювати: повторний запуск знову почне прогрівання. Вибирайте «Новий датчик», лише якщо ви щойно його встановили.</string>
+    <string name="anytime_setup_running_keep">Залишити працювати</string>
+    <string name="anytime_setup_running_new">Новий датчик</string>
     <string name="calibration_signal_too_low">Калібрування не виконано: сигнал сенсора занадто слабкий.</string>
     <string name="heart_rate_chart_title">Пульс на графіку</string>
     <string name="heart_rate_chart_desc">Пульс з Health Connect</string>

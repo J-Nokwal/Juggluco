@@ -2,8 +2,10 @@ package tk.glucodata.drivers.anytime
 
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGatt
+import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothProfile
 import android.os.HandlerThread
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -81,10 +83,12 @@ class AnytimeMtuExchangeTests {
 class AnytimeMtuGattShadow {
     lateinit var peer: BluetoothDevice
     val discoveries = AtomicInteger()
+    val writes = CopyOnWriteArrayList<ByteArray>()
 
     @Implementation fun getDevice(): BluetoothDevice = peer
     @Implementation fun requestMtu(mtu: Int): Boolean = true
     @Implementation fun discoverServices(): Boolean = discoveries.incrementAndGet() > 0
+    @Implementation fun writeCharacteristic(ch: BluetoothGattCharacteristic): Boolean = writes.add(ch.value.copyOf())
     @Implementation fun disconnect() = Unit
     @Implementation fun close() = Unit
 }

@@ -786,3 +786,10 @@ Implemented:
   **Open:** the former app remap sent ids 9 and 12 to kernel 3 only when the code's voltage
   flag was 0. With flag 1 (codes starting with a letter) the vendor runs `PX6`/`PX6_2`, which
   are not ported; those sensors get the `yqidui_PX3` port and may differ from the vendor app.
+- 2026-12-28: **SN99 connection, seen on a V1300 transmitter (Android 12).** The sensor opens
+  its own MTU exchange (247) on connecting; discovering on that callback is dropped by the
+  stack. Init (0x06) restarts a worn sensor at record 0 with a new warm-up, so adding one
+  now asks whether it is already worn and, if so, only sends the bind-state query (0x11).
+  A running sensor answered `11 00 01 00 00 00 00 00 00 04 1A 00 22 52` (byte 2 = bound)
+  on a reconnect and its record ids carried on. Joining from a second phone, and the reply
+  of a sensor that is not running, have not been seen on hardware.

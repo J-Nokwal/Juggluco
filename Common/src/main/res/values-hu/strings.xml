@@ -3786,6 +3786,10 @@ Az OK megnyomása létrehoz egy kapcsolatot ezen a telefonon, és megjelenít eg
     <string name="anytime_setup_qr_missing_continue">Folytatás QR-kód nélkül</string>
     <string name="anytime_setup_qr_use_with">Használat ezzel: %1$s</string>
     <string name="anytime_setup_qr_waiting">Ez a kód még nincs használatban. Az érzékelő itt jelenik meg, amint a rendszer megtalálja. Ha egy másik alkalmazás csatlakozik az érzékelőhöz, előbb zárja be azt.</string>
+    <string name="anytime_setup_running_title">Már viseli ezt a szenzort?</string>
+    <string name="anytime_setup_running_message">Ha már működik, hagyja tovább működni: az újraindítás megismétli a bemelegedést. Az „Új szenzor” lehetőséget csak akkor válassza, ha most helyezte fel.</string>
+    <string name="anytime_setup_running_keep">Működjön tovább</string>
+    <string name="anytime_setup_running_new">Új szenzor</string>
     <string name="calibration_signal_too_low">Nincs kalibrálva: az érzékelő jele túl gyenge a kalibráláshoz.</string>
     <string name="heart_rate_chart_title">Pulzus a grafikonon</string>
     <string name="heart_rate_chart_desc">Pulzus a Health Connectből</string>

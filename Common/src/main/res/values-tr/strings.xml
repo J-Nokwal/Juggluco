@@ -3744,6 +3744,10 @@ Tamam\'a basmak bağlantı için QR kod görüntüleyecektir. QR kodu diğer tel
     <string name="anytime_setup_qr_missing_continue">QR kodu olmadan devam et</string>
     <string name="anytime_setup_qr_use_with">%1$s ile kullan</string>
     <string name="anytime_setup_qr_waiting">Bu kod henüz kullanılmıyor. Sensörünüz bulunduğunda burada görünecek. Sensöre başka bir uygulama bağlıysa önce o uygulamayı kapatın.</string>
+    <string name="anytime_setup_running_title">Bu sensörü zaten takıyor musunuz?</string>
+    <string name="anytime_setup_running_message">Zaten çalışıyorsa çalışmaya devam etsin: yeniden başlatmak ısınmayı tekrarlar. “Yeni sensör” seçeneğini yalnızca sensörü yeni taktıysanız seçin.</string>
+    <string name="anytime_setup_running_keep">Çalışmaya devam etsin</string>
+    <string name="anytime_setup_running_new">Yeni sensör</string>
     <string name="calibration_signal_too_low">Kalibre edilmedi: sensör sinyali kalibrasyon için çok zayıf.</string>
     <string name="heart_rate_chart_title">Grafikte nabız</string>
     <string name="heart_rate_chart_desc">Health Connect nabız verisi</string>

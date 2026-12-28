@@ -3818,6 +3818,10 @@ OK дарснаар энэ утсан дээр холболт үүсч, өөр A
     <string name="anytime_setup_qr_missing_continue">QR кодгүй үргэлжлүүлэх</string>
     <string name="anytime_setup_qr_use_with">%1$s-д ашиглах</string>
     <string name="anytime_setup_qr_waiting">Энэ кодыг одоогоор ашиглаагүй байна. Мэдрэгч олдмогц энд харагдана. Хэрэв өөр апп мэдрэгчтэй холбогдсон бол эхлээд түүнийг хаана уу.</string>
+    <string name="anytime_setup_running_title">Та энэ мэдрэгчийг аль хэдийн зүүсэн үү?</string>
+    <string name="anytime_setup_running_message">Хэрэв ажиллаж байгаа бол үргэлжлүүлэн ажиллуулна уу: дахин эхлүүлбэл бэлтгэл хугацаа давтагдана. «Шинэ мэдрэгч»-ийг зөвхөн дөнгөж зүүсэн бол сонгоно уу.</string>
+    <string name="anytime_setup_running_keep">Үргэлжлүүлэх</string>
+    <string name="anytime_setup_running_new">Шинэ мэдрэгч</string>
     <string name="calibration_signal_too_low">Тохируулаагүй: мэдрэгчийн дохио тохируулга хийхэд хэт сул байна.</string>
     <string name="heart_rate_chart_title">График дээрх зүрхний цохилт</string>
     <string name="heart_rate_chart_desc">Health Connect-ийн зүрхний цохилт</string>

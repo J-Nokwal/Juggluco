@@ -3772,6 +3772,10 @@
     <string name="anytime_setup_qr_missing_continue">Continuar sem código QR</string>
     <string name="anytime_setup_qr_use_with">Usar com %1$s</string>
     <string name="anytime_setup_qr_waiting">Este código ainda não está em uso. O sensor aparecerá aqui quando for encontrado. Se outro aplicativo estiver conectado ao sensor, feche-o primeiro.</string>
+    <string name="anytime_setup_running_title">Você já está usando este sensor?</string>
+    <string name="anytime_setup_running_message">Se ele já estiver funcionando, mantenha-o assim: iniciá-lo de novo repete o aquecimento. Escolha “Novo sensor” somente se você acabou de colocá-lo.</string>
+    <string name="anytime_setup_running_keep">Manter funcionando</string>
+    <string name="anytime_setup_running_new">Novo sensor</string>
     <string name="calibration_signal_too_low">Não calibrado: o sinal do sensor está baixo demais para calibrar.</string>
     <string name="heart_rate_chart_title">Frequência cardíaca no gráfico</string>
     <string name="heart_rate_chart_desc">Frequência cardíaca do Health Connect</string>

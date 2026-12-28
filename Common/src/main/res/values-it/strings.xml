@@ -3708,6 +3708,10 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="anytime_setup_qr_missing_continue">Continua senza codice QR</string>
     <string name="anytime_setup_qr_use_with">Usa con %1$s</string>
     <string name="anytime_setup_qr_waiting">Questo codice non è ancora in uso. Il sensore apparirà qui quando verrà trovato. Se un’altra app è connessa al sensore, chiudila prima.</string>
+    <string name="anytime_setup_running_title">Indossa già questo sensore?</string>
+    <string name="anytime_setup_running_message">Se è già in funzione, lo lasci continuare: riavviarlo ripete il riscaldamento. Scelga «Nuovo sensore» solo se lo ha appena applicato.</string>
+    <string name="anytime_setup_running_keep">Lascia continuare</string>
+    <string name="anytime_setup_running_new">Nuovo sensore</string>
     <string name="calibration_signal_too_low">Non calibrato: il segnale del sensore è troppo basso per la calibrazione.</string>
     <string name="heart_rate_chart_title">Frequenza cardiaca nel grafico</string>
     <string name="heart_rate_chart_desc">Frequenza cardiaca da Health Connect</string>

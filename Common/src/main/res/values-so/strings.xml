@@ -3900,6 +3900,10 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="anytime_setup_qr_missing_continue">Sii wad koodh QR la’aan</string>
     <string name="anytime_setup_qr_use_with">Ku isticmaal %1$s</string>
     <string name="anytime_setup_qr_waiting">Koodhkan weli lama isticmaalin. Dareemahaagu halkan ayuu ka soo muuqan doonaa marka la helo. Haddii ab kale ku xiran yahay dareemaha, marka hore xir abkaas.</string>
+    <string name="anytime_setup_running_title">Ma xidhan tahay dareemahan mar hore?</string>
+    <string name="anytime_setup_running_message">Haddii uu hore u shaqaynayo, ha sii shaqeeyo: dib u bilaabistu waxay ku celinaysaa diirinta. Dooro “Dareeme cusub” oo keliya haddii aad hadda xidhatay.</string>
+    <string name="anytime_setup_running_keep">Ha sii shaqeeyo</string>
+    <string name="anytime_setup_running_new">Dareeme cusub</string>
     <string name="calibration_signal_too_low">Lama kalibareyn: calaamadda dareemaha aad bay u hooseysaa si loo kalibareeyo.</string>
     <string name="heart_rate_chart_title">Garaaca wadnaha jaantuska</string>
     <string name="heart_rate_chart_desc">Garaaca wadnaha Health Connect</string>
