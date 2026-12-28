@@ -27,7 +27,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -36,6 +35,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -47,9 +47,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -61,6 +61,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -93,6 +94,8 @@ import tk.glucodata.ui.components.SectionLabel
 import tk.glucodata.ui.components.cardShape
 import tk.glucodata.ui.components.scrollsUnderTopBar
 import tk.glucodata.ui.symbols.Symbols
+import tk.glucodata.ui.util.readableOn
+import tk.glucodata.ui.util.semanticReadableOn
 
 private const val CGM_READINESS_PREFS = "cgm_readiness"
 private const val DISMISS_SENSORS = "dismiss_sensors_signature"
@@ -351,11 +354,31 @@ private fun CgmReadinessSummaryCard(
         stringResource(R.string.cgm_readiness_review_count, items.size)
     }
     val colors = MaterialTheme.colorScheme
+    val accent = issue.status.statusColor()
+    val container = when (issue.status) {
+        CgmReadinessStatus.Critical -> colors.errorContainer.copy(alpha = 0.52f)
+            .compositeOver(colors.surfaceContainerHigh)
+        CgmReadinessStatus.Warning -> accent.copy(alpha = 0.16f)
+            .compositeOver(colors.surfaceContainerHigh)
+        else -> colors.secondaryContainer
+    }
+    val foreground = when (issue.status) {
+        CgmReadinessStatus.Critical -> colors.onErrorContainer
+        CgmReadinessStatus.Warning -> colors.onSurface
+        else -> colors.onSecondaryContainer
+    }.readableOn(container, colors.onSurface)
+    val supporting = colors.onSurfaceVariant.readableOn(container, foreground)
+    val actionColor = accent.semanticReadableOn(container, minRatio = 3f)
+    val onActionColor = when (issue.status) {
+        CgmReadinessStatus.Critical -> colors.onError
+        CgmReadinessStatus.Warning -> colors.surface
+        else -> colors.onSecondary
+    }.readableOn(actionColor, colors.surface)
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        color = colors.surfaceContainerHigh,
+        color = container,
     ) {
         Column(Modifier.padding(top = 4.dp, bottom = 12.dp)) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -375,13 +398,13 @@ private fun CgmReadinessSummaryCard(
                                 else -> Symbols.InfoFilled
                             },
                             contentDescription = null,
-                            tint = issue.status.statusColor(),
+                            tint = actionColor,
                         )
                     }
                     Text(
                         text = stringResource(issue.titleRes),
                         style = MaterialTheme.typography.titleMediumEmphasized,
-                        color = if (showIcon) colors.onSurface else issue.status.statusColor(),
+                        color = foreground,
                         modifier = Modifier.weight(1f).padding(vertical = 8.dp).semantics {
                             heading()
                             stateDescription = severity
@@ -389,7 +412,7 @@ private fun CgmReadinessSummaryCard(
                     )
                     IconButtonTooltip(dismiss) {
                         IconButton(onClick = onDismiss, shapes = IconButtonDefaults.shapes()) {
-                            Icon(Symbols.CloseFilled, contentDescription = dismiss, tint = colors.onSurfaceVariant)
+                            Icon(Symbols.CloseFilled, contentDescription = dismiss, tint = supporting)
                         }
                     }
                 }
@@ -401,22 +424,26 @@ private fun CgmReadinessSummaryCard(
                 Text(
                     text = stringResource(issue.detailRes),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant,
+                    color = supporting,
                 )
                 AdaptiveButtonRow {
                     if (issue.action != null && issue.actionLabelRes != null) {
                         FilledTonalButton(
                             onClick = { onAction(issue.action) },
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = actionColor,
+                                contentColor = onActionColor,
+                            ),
                             shapes = ButtonDefaults.shapes(),
                         ) {
                             Text(stringResource(issue.actionLabelRes), textAlign = TextAlign.Center)
                         }
                     }
-                    OutlinedButton(
+                    TextButton(
                         onClick = onOpenReadiness,
+                        modifier = Modifier.wrapContentWidth(),
                         shapes = ButtonDefaults.shapes(),
-                        border = BorderStroke(1.dp, colors.outline),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.onSurface),
+                        colors = ButtonDefaults.textButtonColors(contentColor = supporting),
                     ) {
                         Text(review, textAlign = TextAlign.Center)
                     }

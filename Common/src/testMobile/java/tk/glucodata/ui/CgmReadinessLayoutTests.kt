@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -49,7 +50,7 @@ import tk.glucodata.drivers.libre3.Libre3ReviewNatives
     sdk = [33],
     application = Libre3ReviewApplication::class,
     shadows = [Libre3ReviewNatives::class],
-    qualifiers = "en-w412dp-h900dp-xhdpi",
+    qualifiers = "en-w448dp-h900dp-xhdpi",
 )
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CgmReadinessLayoutTests {
@@ -85,6 +86,23 @@ class CgmReadinessLayoutTests {
         compose.onNode(hasContentDescription(app.getString(R.string.cgm_readiness_dismiss_action)) and hasClickAction())
             .performClick()
         review.assertDoesNotExist()
+    }
+
+    @Test
+    fun criticalBannerTintsTheCardAndMakesAllowMoreProminentThanReview() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        show(ThemeMode.DARK, width = 448) { DashboardCgmReadinessBanner {} }
+        val allow = text(R.string.cgm_readiness_allow_action).fetchSemanticsNode().boundsInRoot
+        val review = compose.onNodeWithText(app.getString(R.string.cgm_readiness_review_count, 2))
+            .assertHasClickAction().fetchSemanticsNode().boundsInRoot
+        assertTrue(review.width < allow.width)
+        val pixels = compose.onNodeWithTag("readiness").captureToImage().toPixelMap()
+        // Sample the gap above the actions and the leading end of the recovery button.
+        val card = pixels[pixels.width / 2, (allow.top - allow.height / 8).toInt()]
+        val fill = pixels[(allow.left + allow.width / 8).toInt(), allow.center.y.toInt()]
+        assertTrue(card.red > card.green && card.red > card.blue)
+        assertTrue(fill.red > fill.green && fill.red > fill.blue)
+        capture("dashboard-multiple-dark")
     }
 
     @Test
