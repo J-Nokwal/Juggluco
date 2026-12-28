@@ -67,7 +67,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
@@ -88,8 +87,11 @@ import tk.glucodata.ui.components.AdaptiveButtonRow
 import tk.glucodata.ui.components.AdaptiveTrailingRow
 import tk.glucodata.ui.components.AppScaffold
 import tk.glucodata.ui.components.AppTopBar
+import tk.glucodata.ui.components.CardPosition
 import tk.glucodata.ui.components.DeviceCardDefaults
 import tk.glucodata.ui.components.IconButtonTooltip
+import tk.glucodata.ui.components.StatusCardGlyph
+import tk.glucodata.ui.components.cardShape
 import tk.glucodata.ui.components.scrollsUnderTopBar
 import tk.glucodata.ui.symbols.Symbols
 import tk.glucodata.ui.util.readableOn
@@ -359,30 +361,40 @@ private fun CgmReadinessSummaryCard(
     ) {
         Column(Modifier.padding(top = 4.dp, bottom = 12.dp)) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
-                // Reserve a readable title column beside the dismiss target at large font scales.
-                val showIcon = maxWidth >= 104.dp + 96.dp * LocalDensity.current.fontScale
+                // Give the text the illustration's space on narrow screens and at large font scales.
+                val showArt = maxWidth >= 160.dp + 192.dp * LocalDensity.current.fontScale
                 val severity = stringResource(issue.status.labelRes())
-                Row(
-                    modifier = Modifier.padding(start = 16.dp, end = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (showIcon) {
-                        Icon(
-                            imageVector = issue.status.symbol(),
-                            contentDescription = null,
-                            tint = actionColor,
+                Row(modifier = Modifier.padding(start = 16.dp, end = 4.dp)) {
+                    Column(
+                        Modifier.weight(1f).padding(top = 12.dp, end = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = stringResource(issue.titleRes),
+                            style = if (showArt) MaterialTheme.typography.titleLargeEmphasized
+                                else MaterialTheme.typography.titleMediumEmphasized,
+                            color = foreground,
+                            modifier = Modifier.semantics {
+                                heading()
+                                stateDescription = severity
+                            },
+                        )
+                        Text(
+                            text = stringResource(issue.detailRes),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = supporting,
                         )
                     }
-                    Text(
-                        text = stringResource(issue.titleRes),
-                        style = MaterialTheme.typography.titleMediumEmphasized,
-                        color = foreground,
-                        modifier = Modifier.weight(1f).padding(vertical = 8.dp).semantics {
-                            heading()
-                            stateDescription = severity
-                        },
-                    )
+                    if (showArt) {
+                        Column(Modifier.padding(top = 12.dp)) {
+                            StatusCardGlyph(
+                                icon = issue.action.illustration(),
+                                color = actionColor,
+                                containerColor = accent.copy(alpha = 0.16f),
+                                size = 80.dp,
+                            )
+                        }
+                    }
                     IconButtonTooltip(dismiss) {
                         IconButton(onClick = onDismiss, shapes = IconButtonDefaults.shapes()) {
                             Icon(Symbols.CloseFilled, contentDescription = dismiss, tint = supporting)
@@ -390,40 +402,46 @@ private fun CgmReadinessSummaryCard(
                     }
                 }
             }
-            Column(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    text = stringResource(issue.detailRes),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = supporting,
-                )
-                AdaptiveButtonRow {
-                    if (issue.action != null && issue.actionLabelRes != null) {
-                        FilledTonalButton(
-                            onClick = { onAction(issue.action) },
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = actionColor,
-                                contentColor = onActionColor,
-                            ),
-                            shapes = ButtonDefaults.shapes(),
-                        ) {
-                            Text(stringResource(issue.actionLabelRes), textAlign = TextAlign.Center)
-                        }
-                    }
-                    TextButton(
-                        onClick = onOpenReadiness,
-                        modifier = Modifier.wrapContentWidth(),
+            AdaptiveButtonRow(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
+                if (issue.action != null && issue.actionLabelRes != null) {
+                    FilledTonalButton(
+                        onClick = { onAction(issue.action) },
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = actionColor,
+                            contentColor = onActionColor,
+                        ),
                         shapes = ButtonDefaults.shapes(),
-                        colors = ButtonDefaults.textButtonColors(contentColor = supporting),
                     ) {
-                        Text(review, textAlign = TextAlign.Center)
+                        Text(stringResource(issue.actionLabelRes), textAlign = TextAlign.Center)
                     }
+                }
+                TextButton(
+                    onClick = onOpenReadiness,
+                    modifier = Modifier.wrapContentWidth(),
+                    shapes = ButtonDefaults.shapes(),
+                    colors = ButtonDefaults.textButtonColors(contentColor = supporting),
+                ) {
+                    Text(review, textAlign = TextAlign.Center)
                 }
             }
         }
     }
+}
+
+private fun CgmReadinessAction?.illustration(): ImageVector = when (this) {
+    CgmReadinessAction.RequestNotificationPermission,
+    CgmReadinessAction.OpenNotificationSettings -> Symbols.NotificationsActiveFilled
+    CgmReadinessAction.RequestBlePermissions,
+    CgmReadinessAction.EnableBluetooth -> Symbols.BluetoothFilled
+    CgmReadinessAction.OpenBatteryOptimization -> Symbols.BatterySaverFilled
+    CgmReadinessAction.OpenExactAlarmSettings -> Symbols.AlarmFilled
+    CgmReadinessAction.OpenFullScreenIntentSettings -> Symbols.FullscreenFilled
+    CgmReadinessAction.OpenDndSettings -> Symbols.DoNotDisturbOnFilled
+    CgmReadinessAction.OpenLocationSettings -> Symbols.LocationOnFilled
+    CgmReadinessAction.OpenNfcSettings -> Symbols.NfcFilled
+    CgmReadinessAction.OpenDataSaverSettings -> Symbols.DataSaverOffFilled
+    CgmReadinessAction.OpenOverlaySettings -> Symbols.PhoneAndroidFilled
+    CgmReadinessAction.OpenAppSettings, null -> Symbols.SecurityFilled
 }
 
 @Composable
@@ -437,41 +455,44 @@ private fun ReadinessGroup(
     val container = status.containerColor()
     val actionFill = accent.copy(alpha = 0.16f).compositeOver(container)
     val content = accent.semanticReadableOn(container, otherBackground = actionFill)
+    val buttonColors = ButtonDefaults.filledTonalButtonColors(containerColor = actionFill, contentColor = content)
 
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = DeviceCardDefaults.Shape,
-        color = container,
-        contentColor = colors.onSurface,
-    ) {
-        Column(Modifier.padding(16.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Surface(
+            shape = cardShape(CardPosition.TOP, radius = 20.dp),
+            color = container,
+            contentColor = content,
+        ) {
             Row(
-                modifier = Modifier.semantics { heading() },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
+                    .semantics(mergeDescendants = true) { heading() },
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(status.symbol(), contentDescription = null, tint = content)
-                Text(
-                    text = stringResource(status.labelRes()),
-                    style = MaterialTheme.typography.titleMediumEmphasized,
-                    color = content,
-                )
+                Icon(status.symbol(), contentDescription = null)
+                Text(stringResource(status.labelRes()), style = MaterialTheme.typography.titleMediumEmphasized)
             }
-            if (status == CgmReadinessStatus.Ready) {
-                Text(
-                    text = checks.map { stringResource(it.titleRes) }.joinToString("\u00a0· "),
-                    modifier = Modifier.padding(top = 8.dp),
-                    style = MaterialTheme.typography.bodyMedium.copy(lineBreak = LineBreak.Heading),
-                    color = colors.onSurfaceVariant,
-                )
-            } else {
-                val buttonColors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = actionFill,
-                    contentColor = content,
-                )
-                checks.forEach { check ->
+        }
+        checks.forEachIndexed { index, check ->
+            val position = if (index == checks.lastIndex) CardPosition.BOTTOM else CardPosition.MIDDLE
+            Surface(
+                shape = cardShape(position, radius = 20.dp),
+                color = container,
+                contentColor = colors.onSurface,
+            ) {
+                val inset = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
+                if (status == CgmReadinessStatus.Ready) {
+                    Row(
+                        modifier = inset,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(stringResource(check.titleRes), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                        Icon(Symbols.CheckFilled, contentDescription = null, tint = content)
+                    }
+                } else {
                     AdaptiveTrailingRow(
-                        modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                        modifier = inset,
                         trailingContent = {
                             if (check.action != null && check.actionLabelRes != null) {
                                 val actionLabel = stringResource(check.actionLabelRes)
@@ -523,7 +544,8 @@ private fun CgmReadinessStatus.containerColor(): Color {
         CgmReadinessStatus.Warning -> StatusPalette.warning().copy(alpha = 0.16f)
             .compositeOver(colors.surfaceContainerHigh)
         CgmReadinessStatus.Advisory -> colors.secondaryContainer
-        CgmReadinessStatus.Ready -> colors.surfaceContainerLow
+        CgmReadinessStatus.Ready -> StatusPalette.success().copy(alpha = 0.16f)
+            .compositeOver(colors.surfaceContainerHigh)
     }
 }
 
