@@ -826,6 +826,8 @@
     <string name="libre_setup_done">完成</string>
     <string name="libre_setup_libreview_note_title">Libre 3 + LibreView</string>
     <string name="libre_setup_advanced_options_desc">在配对前调整 Libre 3 的实验性扫描行为。</string>
+    <string name="libre2_global_nfc">后台 NFC 扫描</string>
+    <string name="libre2_global_nfc_desc">无需打开应用即可扫描 Libre 2</string>
     <string name="libre3_nfc_command_title">Libre 3 NFC 命令</string>
     <string name="libre3_nfc_command_desc">选择 Glucy 在 Libre 3 NFC 扫描期间发送的命令</string>
     <string name="libre3_nfc_command_auto">自动</string>

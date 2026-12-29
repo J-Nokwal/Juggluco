@@ -94,6 +94,7 @@ import androidx.navigation.NavController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import tk.glucodata.BluetoothScanPermissions
+import tk.glucodata.LibreNfc
 import tk.glucodata.Natives
 import tk.glucodata.R
 import tk.glucodata.SensorSourceResolver
@@ -803,7 +804,7 @@ private fun buildCgmReadinessSnapshot(
     includeLibreNfc: Boolean = false
 ): CgmReadinessSnapshot {
     val appContext = context.applicationContext
-    val shouldCheckNfc = includeLibreNfc || hasActiveLibreSensor()
+    val shouldCheckNfc = includeLibreNfc || (LibreNfc.globalEnabled(appContext) && hasActiveLibre2Sensor())
     val notificationPermission = notificationPermissionItem(appContext)
     return CgmReadinessSnapshot(
         listOf(
@@ -824,15 +825,15 @@ private fun buildCgmReadinessSnapshot(
     )
 }
 
-private fun hasActiveLibreSensor(): Boolean {
+private fun hasActiveLibre2Sensor(): Boolean {
     return runCatching {
         Natives.activeSensors()
             ?.filterNotNull()
-            ?.any(::isLibreSensorId) == true
+            ?.any(::isLibre2SensorId) == true
     }.getOrDefault(false)
 }
 
-private fun isLibreSensorId(sensorId: String): Boolean {
+private fun isLibre2SensorId(sensorId: String): Boolean {
     val kind = runCatching {
         SensorSourceResolver.resolveSensorKind(
             sensorId,
@@ -841,14 +842,13 @@ private fun isLibreSensorId(sensorId: String): Boolean {
     }.getOrDefault(SensorSourceResolver.SENSOR_KIND_UNKNOWN)
     if (kind != SensorSourceResolver.SENSOR_KIND_UNKNOWN) {
         // Includes the managed families, which native alone calls Libre 2 by elimination.
-        return SensorSourceResolver.isLibreKind(kind)
+        return kind == SensorSourceResolver.SENSOR_KIND_LIBRE2
     }
     val sensorPtr = runCatching { Natives.str2sensorptr(sensorId) }.getOrDefault(0L)
     if (sensorPtr != 0L) {
         val nativeKind = runCatching { Natives.getSensorptrLibreVersion(sensorPtr) }
             .getOrDefault(SensorSourceResolver.SENSOR_KIND_UNKNOWN)
-        return nativeKind == SensorSourceResolver.SENSOR_KIND_LIBRE2 ||
-            nativeKind == SensorSourceResolver.SENSOR_KIND_LIBRE3
+        return nativeKind == SensorSourceResolver.SENSOR_KIND_LIBRE2
     }
     return false
 }
