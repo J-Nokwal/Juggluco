@@ -346,14 +346,23 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
         }
     }
 
-    @Keep
-    public static void launchLibreNfcScan() {
-        if (thisone != null) {
-            thisone.runOnUiThread(() -> {
-                thisone.setnfc();
-                Applic.argToaster(thisone, thisone.getString(R.string.libre_nfc_instruction), Toast.LENGTH_SHORT);
-            });
-        }
+    // Owned by the resumed scan step, never by a background tag intent.
+    private volatile Runnable libreSetupComplete;
+    private volatile boolean nfcResumed;
+    private boolean scanningIntent;
+
+    public void setLibreSetupComplete(Runnable onComplete) {
+        libreSetupComplete = onComplete;
+        setnfc();
+    }
+
+    boolean isLibreScanStepActive(Runnable step) {
+        return step != null && nfcResumed && libreSetupComplete == step;
+    }
+
+    public static void refreshNfcReader() {
+        MainActivity activity = thisone;
+        if (activity != null) activity.runOnUiThread(activity::setnfc);
     }
 
     @Keep
@@ -637,8 +646,7 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
         var action = intent.getAction();
 
         if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0
-                && "android.nfc.action.TECH_DISCOVERED".intern() == action) {
-            curve.waitnfc = true;
+                && NfcAdapter.ACTION_TECH_DISCOVERED.equals(action)) {
             {
                 if (doLog) {
                     Log.d(LOG_ID, "TECH_DISCOVERED");
@@ -648,7 +656,7 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
             ;
             try {
                 Tag tag = intent.getParcelableExtra(NfcAdapter.EXTRA_TAG);
-                startnfc(tag);
+                if (tag != null) startnfc(tag, false, null);
             } catch (Throwable th) {
                 Log.stack(LOG_ID, "handleIntent", th);
             }
@@ -676,97 +684,44 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
 
     private static boolean askNFC = true;
 
-    private static final int nfcflags = NfcAdapter.FLAG_READER_NFC_V | NfcAdapter.FLAG_READER_NFC_A
-            | NfcAdapter.FLAG_READER_NFC_B | NfcAdapter.FLAG_READER_NFC_F | NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK
-            | NfcAdapter.FLAG_READER_NFC_BARCODE; // =415. Activation of sensor was only possible if app not at the
-                                                  // foreground, so I add some flags
-    // private static final int nfcflags=NfcAdapter.FLAG_READER_NFC_V
-    // |NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK;
-
     public void setnfc() {
+        if (!nfcResumed || curve == null || scanningIntent) return;
         try {
-            if (mNfcAdapter == null) {
-                mNfcAdapter = NfcAdapter.getDefaultAdapter(this);
+            boolean setup = libreSetupComplete != null;
+            boolean ottai = tk.glucodata.drivers.ottai.OttaiNfc.INSTANCE.getDumpMode();
+            var pen = NovoPenAccess.get();
+            int flags = LibreNfc.readerFlags(setup || LibreNfc.globalEnabled(this), ottai,
+                    pen != null && pen.isEnabled());
+            if (flags == 0) {
+                disableNfcReader();
+                return;
             }
-
-            if (mNfcAdapter == null) {
-                if (!isWearable) {
-                    if (askNFC) {
-                        {
-                            if (doLog) {
-                                Log.i(LOG_ID, "No NFC adapter found!");
-                            }
-                            ;
-                        }
-                        ;
-                        Applic.argToaster(this, getResources().getString(R.string.error_nfc_device_not_supported),
-                                Toast.LENGTH_SHORT);
-                        askNFC = false;
-                        return;
-                    }
+            if (mNfcAdapter == null) mNfcAdapter = NfcAdapter.getDefaultAdapter(this);
+            if (mNfcAdapter == null || !mNfcAdapter.isEnabled()) {
+                // A passive reader must never send someone to system settings at launch.
+                if (setup && !isWearable && askNFC) {
+                    askNFC = false;
+                    Applic.argToaster(this, mNfcAdapter == null ? R.string.error_nfc_device_not_supported
+                            : R.string.error_nfc_disabled, Toast.LENGTH_LONG);
                 }
-            } else {
-                if (!mNfcAdapter.isEnabled()) {
-                    if (!isWearable) {
-                        if (askNFC) {
-                            Applic.argToaster(this, getResources().getString(R.string.error_nfc_disabled),
-                                    Toast.LENGTH_LONG);
-                            if (Natives.backuphostNr() == 0) {
-                                try {
-                                    startActivity(new Intent(Settings.ACTION_NFC_SETTINGS));
-                                } catch (Throwable th) {
-                                    Log.stack(LOG_ID, "Settings.ACTION_NFC_SETTINGS", th);
-                                }
-                            }
-                            askNFC = false;
-                        }
-                    }
-
-                    return;
-                } else {
-
-                    // mNfcAdapter.enableReaderMode(this, this,
-                    // NfcAdapter.FLAG_READER_NO_PLATFORM_SOUNDS|NfcAdapter.FLAG_READER_NFC_V ,
-                    // null);
-
-                    // int nosound=NfcAdapter.FLAG_READER_NO_PLATFORM_SOUNDS;
-                    // final int
-                    // flags=NfcAdapter.FLAG_READER_NO_PLATFORM_SOUNDS|NfcAdapter.FLAG_READER_NFC_V
-                    // |
-                    // NfcAdapter.FLAG_READER_NFC_A|NfcAdapter.FLAG_READER_NFC_B|NfcAdapter.FLAG_READER_NFC_F|NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK|
-                    // NfcAdapter.FLAG_READER_NFC_BARCODE; //=415. Activation of sensor was only
-                    // possible if app not at the foreground, so I add some flags
-                    final int flags = (Natives.nfcsound() ? 0 : NfcAdapter.FLAG_READER_NO_PLATFORM_SOUNDS) | nfcflags; // =415.
-                                                                                                                       // Activation
-                                                                                                                       // of
-                                                                                                                       // sensor
-                                                                                                                       // was
-                                                                                                                       // only
-                                                                                                                       // possible
-                                                                                                                       // if
-                                                                                                                       // app
-                                                                                                                       // not
-                                                                                                                       // at
-                                                                                                                       // the
-                                                                                                                       // foreground,
-                                                                                                                       // so
-                                                                                                                       // I
-                                                                                                                       // add
-                                                                                                                       // some
-                                                                                                                       // flags
-                    Log.i(LOG_ID, "mNfcAdapter.enableReaderMode(this, this," + flags + ", null)");
-                    // final int flags=NfcAdapter.FLAG_READER_NFC_V ;
-                    mNfcAdapter.enableReaderMode(this, this, flags, null);
-                    hasnfc = true;
-                }
-
+                return;
             }
+            if (!Natives.nfcsound()) flags |= NfcAdapter.FLAG_READER_NO_PLATFORM_SOUNDS;
+            mNfcAdapter.enableReaderMode(this, this, flags, null);
+            hasnfc = true;
         } catch (Throwable error) {
-            String mess = error != null ? error.getMessage() : null;
-            if (mess == null) {
-                mess = "error";
-            }
-            Log.e(LOG_ID, "setnfc " + mess);
+            Log.stack(LOG_ID, "setnfc", error);
+        }
+    }
+
+    private void disableNfcReader() {
+        if (mNfcAdapter == null) return;
+        try {
+            mNfcAdapter.disableReaderMode(this);
+        } catch (Throwable error) {
+            Log.stack(LOG_ID, "disableReaderMode", error);
+        } finally {
+            mNfcAdapter = null;
         }
     }
 
@@ -806,24 +761,8 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
         if (Applic.scanPermissionPending && Applic.Nativesloaded && Natives.getusebluetooth()) {
             finepermission();
         }
-        if (curve != null) {
-            if (!curve.waitnfc) {
-                {
-                    if (doLog) {
-                        Log.d(LOG_ID, "onResume setnfc");
-                    }
-                    ;
-                }
-                ;
-                setnfc();
-            } else {
-                if (doLog) {
-                    Log.d(LOG_ID, "onResume no setnfc");
-                }
-                ;
-            }
-            ;
-        }
+        nfcResumed = true;
+        setnfc();
         // Resolve stored values and render notification charts on the notification worker.
         Notify.scheduleStoredGlucoseRefresh();
         if (Applic.Nativesloaded) {
@@ -950,7 +889,8 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
         return techs != null && techs.length > 0 && "android.nfc.tech.IsoDep".equals(techs[0]);
     }
 
-    synchronized void startnfc(Tag tag) {
+    private synchronized void startnfc(Tag tag, boolean fromReader, Runnable setup) {
+        if (curve == null || (fromReader && !nfcResumed)) return;
         // Ottai debug ISO15693 dump (read-only): consumes the tap only when the
         // setup wizard's NFC-dump mode is active; otherwise falls through to Libre.
         if (tk.glucodata.drivers.ottai.OttaiNfc.onTag(tag)) {
@@ -964,6 +904,7 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
         }
         var techs = tag.getTechList();
         final boolean pen = !isWearable && isPenTag(techs);
+        if (!pen && !LibreNfc.accepts(tag, isLibreScanStepActive(setup), LibreNfc.globalEnabled(this))) return;
         long nu = System.currentTimeMillis();
         if (pen) {
             if (nu < nextpentime)
@@ -1039,10 +980,27 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
             ;
         }
         ;
-        if (Thread.currentThread().equals(Looper.getMainLooper().getThread())) {
-            new Thread(() -> ScanNfcV.scan(curve, tag)).start();
-        } else
-            ScanNfcV.scan(curve, tag);
+        if (!fromReader) scanningIntent = true;
+        Runnable read = () -> {
+            boolean success = false;
+            try {
+                success = ScanNfcV.scan(curve, tag, setup);
+            } finally {
+                boolean completed = success;
+                runOnUiThread(() -> {
+                    if (!fromReader) {
+                        scanningIntent = false;
+                        setnfc();
+                    }
+                    if (completed && isLibreScanStepActive(setup)) setup.run();
+                });
+            }
+        };
+        if (Thread.currentThread() == Looper.getMainLooper().getThread()) {
+            new Thread(read, "LibreNfc").start();
+        } else {
+            read.run();
+        }
     }
 
     private void outofStorageSpace() {
@@ -1096,7 +1054,9 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
 
     @Override
     public void onTagDiscovered(Tag tag) {
-        startnfc(tag);
+        // Snapshot before waiting on a previous read. Opening setup later must
+        // never authorize a tap that arrived outside the scan step.
+        startnfc(tag, true, libreSetupComplete);
     }
 
     @Override
@@ -1107,19 +1067,8 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
             Log.i(LOG_ID, "onPause");
         }
         ;
-        if (mNfcAdapter != null) {
-            try {
-                mNfcAdapter.disableReaderMode(this);
-            } catch (Throwable error) {
-                String mess = error != null ? error.getMessage() : null;
-                if (mess == null) {
-                    mess = "error";
-                }
-                Log.e(LOG_ID, "mNfcAdapter.disableReaderMode " + mess);
-            } finally {
-                mNfcAdapter = null;
-            }
-        }
+        nfcResumed = false;
+        disableNfcReader();
         super.onPause();
         if (!Applic.Nativesloaded)
             return;

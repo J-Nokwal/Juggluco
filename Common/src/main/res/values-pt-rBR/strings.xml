@@ -747,6 +747,8 @@
     <string name="libre_setup_done">Concluído</string>
     <string name="libre_setup_libreview_note_title">Libre 3 + LibreView</string>
     <string name="libre_setup_advanced_options_desc">Ajuste o comportamento experimental da leitura do Libre 3 antes do pareamento.</string>
+    <string name="libre2_global_nfc">Escanear o Libre 2 fora da configuração</string>
+    <string name="libre2_global_nfc_desc">Escaneie o Libre 1 e 2 por NFC mesmo com o Glucy fechado. O Libre 3 só pode ser escaneado durante a configuração.</string>
     <string name="libre3_nfc_command_title">Comando NFC do Libre 3</string>
     <string name="libre3_nfc_command_desc">Escolha qual comando o Glucy envia durante a leitura NFC do Libre 3</string>
     <string name="libre3_nfc_command_auto">Auto</string>

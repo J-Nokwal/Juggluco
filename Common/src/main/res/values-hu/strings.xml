@@ -694,6 +694,8 @@ Az OK megnyomása létrehoz egy kapcsolatot ezen a telefonon, és megjelenít eg
     <string name="libre_setup_done">Kész</string>
     <string name="libre_setup_libreview_note_title">Libre 3 + LibreView</string>
     <string name="libre_setup_advanced_options_desc">A Libre 3 szkennelés kísérleti működésének beállítása párosítás előtt.</string>
+    <string name="libre2_global_nfc">Libre 2 beolvasása a beállításon kívül</string>
+    <string name="libre2_global_nfc_desc">A Libre 1 és 2 NFC-vel akkor is beolvasható, ha a Glucy be van zárva. A Libre 3 csak a beállítás során olvasható be.</string>
     <string name="libre3_nfc_command_title">Libre 3 NFC-parancs</string>
     <string name="libre3_nfc_command_desc">A Libre 3 NFC-szkennelése során a Glucy által küldött parancs kiválasztása</string>
     <string name="libre3_nfc_command_auto">Automatikus</string>

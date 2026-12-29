@@ -961,11 +961,7 @@ fun DashboardScreen(
     if (showLibreWizard) {
         tk.glucodata.ui.setup.LibreSetupWizard(
             onDismiss = { showLibreWizard = false },
-            onNavigateToReadiness = onNavigateToReadiness,
-            onScanNfc = {
-                showLibreWizard = false
-                tk.glucodata.MainActivity.launchLibreNfcScan()
-            }
+            onNavigateToReadiness = onNavigateToReadiness
         )
         return
     }
