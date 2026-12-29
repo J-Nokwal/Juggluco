@@ -61,7 +61,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -91,10 +90,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavController
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import tk.glucodata.BluetoothScanPermissions
 import tk.glucodata.Natives
 import tk.glucodata.R
@@ -174,24 +170,25 @@ internal data class SettingsReadiness(val status: CgmReadinessStatus, val issueT
     }
 }
 
+private fun CgmReadinessSnapshot.toSettingsReadiness(): SettingsReadiness {
+    val issue = attentionItems.minByOrNull { it.status }
+    return SettingsReadiness(issue?.status ?: CgmReadinessStatus.Ready, issue?.titleRes)
+}
+
 @Composable
-internal fun rememberSettingsReadiness(): SettingsReadiness? {
+internal fun rememberSettingsReadiness(): SettingsReadiness {
     val context = LocalContext.current.applicationContext
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val summary by produceState<SettingsReadiness?>(null, context, lifecycle) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            value = withContext(Dispatchers.IO) {
-                val issue = buildCgmReadinessSnapshot(context).attentionItems.minByOrNull { it.status }
-                SettingsReadiness(issue?.status ?: CgmReadinessStatus.Ready, issue?.titleRes)
-            }
-        }
+    var refreshTick by remember { mutableIntStateOf(0) }
+    val summary = remember(context, refreshTick) {
+        buildCgmReadinessSnapshot(context).toSettingsReadiness()
     }
+    RefreshReadinessOnReturn { refreshTick++ }
     return summary
 }
 
 // Keep System check in Advanced. Only active problems get an extra route below Search.
-internal fun LazyListScope.readinessShortcut(summary: SettingsReadiness?, onOpen: () -> Unit) {
-    val title = summary?.issueTitleRes ?: return
+internal fun LazyListScope.readinessShortcut(summary: SettingsReadiness, onOpen: () -> Unit) {
+    val title = summary.issueTitleRes ?: return
     val status = summary.status
     if (status != CgmReadinessStatus.Critical && status != CgmReadinessStatus.Warning) return
     item(key = "readiness_shortcut", contentType = "settings_row") {
@@ -715,6 +712,22 @@ private fun rememberCgmReadinessActionHandler(onChanged: () -> Unit): (CgmReadin
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun RefreshReadinessOnReturn(onReturn: () -> Unit) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, onReturn) {
+        var attached = false
+        val observer = LifecycleEventObserver { _, event ->
+            if (attached && (event == Lifecycle.Event.ON_START || event == Lifecycle.Event.ON_RESUME)) {
+                onReturn()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        attached = true
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 }
 

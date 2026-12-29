@@ -452,7 +452,7 @@ fun ExpressiveSettingsScreen(
 
     val settingsListState = rememberLazyListState()
     val readiness = rememberSettingsReadiness()
-    val readinessSubtitle = readiness?.subtitle() ?: stringResource(R.string.cgm_readiness_settings_desc)
+    val readinessSubtitle = readiness.subtitle()
     val openReadiness = { navController.navigate("settings/cgm-readiness") }
     val settingsCacheWindow = remember {
         LazyLayoutCacheWindow(aheadFraction = 1f, behindFraction = 1f)

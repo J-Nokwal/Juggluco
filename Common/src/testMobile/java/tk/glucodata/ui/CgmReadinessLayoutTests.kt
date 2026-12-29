@@ -92,7 +92,7 @@ class CgmReadinessLayoutTests {
         show(ThemeMode.DARK, width = 448) {
             CompositionLocalProvider(LocalLifecycleOwner provides owner) {
                 val summary = rememberSettingsReadiness()
-                val subtitle = summary?.subtitle()
+                val subtitle = summary.subtitle()
                 LazyColumn {
                     item { SettingsSearchField("", {}, Modifier.padding(bottom = 16.dp)) }
                     readinessShortcut(summary) { opens++ }
@@ -118,9 +118,11 @@ class CgmReadinessLayoutTests {
                 }
             }
         }
+        // Visible on first composition before RESUMED (e.g. during back-navigation transition).
+        compose.onNodeWithText("Critical · Notifications are off").assertIsDisplayed()
+        text(R.string.cgm_readiness_notifications_off).assertIsDisplayed()
         fun resumeWith(expected: String) {
             compose.runOnIdle { owner.lifecycle.currentState = Lifecycle.State.RESUMED }
-            compose.waitUntil(5_000) { compose.onAllNodesWithText(expected).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText(expected).assertIsDisplayed()
         }
         resumeWith("Critical · Notifications are off")
@@ -128,9 +130,12 @@ class CgmReadinessLayoutTests {
         text(R.string.cgm_readiness_notifications_off).assertHasClickAction().performClick()
         compose.runOnIdle {
             assertEquals(1, opens)
-            owner.lifecycle.currentState = Lifecycle.State.STARTED
+            owner.lifecycle.currentState = Lifecycle.State.CREATED
             shadowOf(app).grantPermissions(permission.POST_NOTIFICATIONS)
+            owner.lifecycle.currentState = Lifecycle.State.STARTED
         }
+        // Refreshes as soon as the screen starts returning, before RESUMED settles.
+        compose.onNodeWithText("Recommended · Background data").assertIsDisplayed()
         resumeWith("Recommended · Background data")
         capture("settings-recommended")
         text(R.string.cgm_readiness_notifications_off).assertDoesNotExist()
