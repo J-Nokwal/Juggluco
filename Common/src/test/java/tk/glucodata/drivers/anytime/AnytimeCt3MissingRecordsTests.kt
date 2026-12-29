@@ -44,7 +44,7 @@ class AnytimeCt3MissingRecordsTests {
     private val bridgeField = HistoryRepositoryAccess::class.java.getDeclaredField("bridge").apply { isAccessible = true }
 
     /** Level at 12 nA (113 mg/dL), except for a meal from 610 to 660. */
-    private val session = (0..760).map { id ->
+    private var session = (0..760).map { id ->
         val meal = if (id in 610..660) 14f * kotlin.math.sin((id - 610) / 50f * Math.PI.toFloat()) else 0f
         AnytimeRawRecord(0, id, 12f + meal, 12f + meal, 33f, ByteArray(0))
     }
@@ -96,6 +96,8 @@ class AnytimeCt3MissingRecordsTests {
         AnytimeRegistry.removeSensor(Applic.app, ID)
         bridgeField.set(HistoryRepositoryAccess, previousBridge)
         AnytimeMirrorTestNatives.lossAlarm = false
+        AnytimeMirrorTestNatives.alarmLow = 70f
+        Applic.unit = 0
         lastFound.setLong(null, 0L)
         SuperGattCallback.glucosealarms = null
         Applic.app = null
@@ -230,7 +232,7 @@ class AnytimeCt3MissingRecordsTests {
     fun aReadingIsShownAgainAsSoonAsTheGapNoLongerMatters() {
         followed(660)
         val firstShown = (671..760).first { liveWithoutDelivery(it); heldLiveId() < 0 }
-        assertTrue("held at first, shown at $firstShown", firstShown in 672..680)
+        assertTrue("held at first, shown at $firstShown", firstShown in 680..720)
         assertEquals(complete.getValue(firstShown), newestRow().second, 6f)
         assertTrue("without the missing records", AnytimeRegistry.loadCt3ProvisionalHistory(Applic.app, ID).isNotEmpty())
     }
@@ -265,6 +267,56 @@ class AnytimeCt3MissingRecordsTests {
         call("beginGattSession")
         live(721)
         assertTrue(pullsStarted())
+    }
+
+    /** Both are from the review of #1330: the records around the gap show nothing of the dip in it. */
+    @Test
+    fun aDipInAGapThatIsNeverFilledDoesNotTurnALowIntoANormalReading() {
+        val dips = listOf(
+            listOf(7.32f, 6.71f, 6.27f, 6.03f, 6.03f, 6.27f, 6.71f, 7.32f),
+            listOf(8f, 8f, 8f, 6.50f, 5.40f, 5.00f, 5.40f, 6.50f),
+        )
+        for ((case, dip) in dips.withIndex()) {
+            session = (0..760).map { id ->
+                val nA = dip.getOrNull(id - 701) ?: 8f
+                AnytimeRawRecord(0, id, nA, nA, 33f, ByteArray(0))
+            }
+            val full = AnytimeAlgorithm.computeCt3History(
+                "dip-$case", session, 0, AnytimeQr.parse("B120900000000128070X9")!!,
+                AnytimeConstants.resolveFamily("SN9900000001"), emptyList(),
+            ).mapValues { it.value.mgdl }
+            if (case == 0) assertEquals(69f, full.getValue(710), 0f) else assertEquals(67f, full.getValue(711), 0f)
+            followed(700)
+            var shown = 0
+            for (id in 709..750) {
+                liveWithoutDelivery(id)
+                if (heldLiveId() >= 0) continue
+                shown++
+                assertEquals("case ${case + 1}, record $id", full.getValue(id) < 70f, newestRow().second < 70f)
+            }
+            assertTrue("case ${case + 1}: $shown readings shown", shown >= 20)
+            tearDown()
+            rows.clear()
+            setUp()
+        }
+    }
+
+    @Test
+    fun aReadingNearAnAlertLimitWaitsLonger() {
+        fun firstShown(limit: Float, unit: Int = 0): Int {
+            AnytimeMirrorTestNatives.alarmLow = limit
+            Applic.unit = unit
+            followed(699)
+            val id = (703..760).first { liveWithoutDelivery(it); heldLiveId() < 0 }
+            tearDown()
+            rows.clear()
+            setUp()
+            return id
+        }
+        val far = firstShown(70f)
+        val near = firstShown(112f)
+        assertTrue("$near next to the limit, otherwise $far", near > far)
+        assertEquals("in mmol/L", near, firstShown(112f / 18.0182f, unit = 1))
     }
 
     @Test

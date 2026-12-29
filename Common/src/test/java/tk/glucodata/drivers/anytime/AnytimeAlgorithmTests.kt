@@ -222,9 +222,12 @@ class AnytimeAlgorithmTests {
             return ct3Live(sensor, ct3Record(id, iw))
         }
         assertFalse(after("ct3-miss-none", IntRange.EMPTY, 700, 12f).needsMissing)
-        assertFalse(after("ct3-miss-one", 699..699, 700, ct3Session[700].iwNa).needsMissing)
+        assertFalse(after("ct3-miss-one", 699..699, 710, ct3Session[710].iwNa).needsMissing)
         assertTrue("a meal started meanwhile", after("ct3-miss-rise", 670..699, 700, 26f).needsMissing)
         assertTrue("half a day", after("ct3-miss-long", 400..639, 640, ct3Session[640].iwNa).needsMissing)
+
+        // Nothing in the records around the gap tells of a dip in it.
+        assertTrue("steady before and after", after("ct3-miss-steady", 692..699, 701, ct3Session[701].iwNa).needsMissing)
 
         // Joined late. The value settles, but on a level that nothing here can check.
         val joined = ct3Session.filter { it.glucoseId >= 20 }.map { ct3Live("ct3-miss-start", it) }
@@ -232,6 +235,37 @@ class AnytimeAlgorithmTests {
         // Loading the start clears it.
         ct3CatchUp("ct3-miss-start", 900)
         assertFalse(ct3Live("ct3-miss-start", ct3Session[900]).needsMissing)
+    }
+
+    /** A value counts as reliable only if no gap could have put it on the other side of a limit. */
+    @Test
+    fun whateverWasInACt3GapDoesNotMoveAReliableValueAcrossALimit() {
+        val random = java.util.Random(1330)
+        var reliable = 0
+        for (size in listOf(1, 3, 8, 20)) repeat(60) { run ->
+            val level = 7.4f + 1.4f * random.nextFloat() // 70 to 83 mg/dL
+            val gap = 200 until 200 + size
+            val centre = random.nextFloat() * size
+            val depth = 0.1f + 0.6f * random.nextFloat()
+            val width = 1f + 4f * random.nextFloat()
+            val session = (0..260).map { id ->
+                val steps = if (run % 2 == 0) random.nextFloat() * 30f + 4.5f else 0f
+                val dip = level * (1f - depth * kotlin.math.exp(-((id - 200 - centre) / width).let { it * it }))
+                ct3Record(id, if (id !in gap) level else if (steps > 0f) steps else dip.coerceAtLeast(4.3f))
+            }
+            val complete = session.map { ct3Live("ct3-gap-full-$size-$run", it).mgdl }
+            session.filter { it.glucoseId !in gap }.forEach { record ->
+                val result = ct3Live("ct3-gap-part-$size-$run", record)
+                val possible = result.possibleMgdl!!
+                val margin = possible.last - possible.first
+                if (record.glucoseId < 200 || result.needsMissing) return@forEach
+                if (70 in possible.first - margin..possible.last + margin) return@forEach
+                reliable++
+                val full = complete[record.glucoseId]
+                assertEquals("$size missing, run $run, record ${record.glucoseId}: $full, $possible", full < 70f, result.mgdl < 70f)
+            }
+        }
+        assertTrue("$reliable reliable values", reliable > 3_000)
     }
 
     @Test

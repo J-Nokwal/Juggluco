@@ -552,6 +552,19 @@ class AnytimeMirrorTestNatives {
         var removed = false
         var acceptWrite = true
         var lossAlarm = false
+        var alarmLow = 70f
+
+        @JvmStatic @Implementation
+        fun alarmlow(): Float = alarmLow
+
+        @JvmStatic @Implementation
+        fun alarmverylow(): Float = 55f
+
+        @JvmStatic @Implementation
+        fun alarmhigh(): Float = 180f
+
+        @JvmStatic @Implementation
+        fun alarmveryhigh(): Float = 250f
 
         @JvmStatic @Implementation
         fun hasalarmloss(): Boolean = lossAlarm

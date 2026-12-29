@@ -4577,7 +4577,8 @@ class AnytimeBleManager(
         val firstNotAsked = missing.firstOrNull { it !in ct3NotDelivered } ?: Int.MAX_VALUE
         val wanted = pending.filterKeys { it < firstMissing || (asked != null && it in held && it < firstNotAsked) }
         if (wanted.isEmpty()) return
-        val results = computeCt3History(ct3Qr, wanted.keys).filterValues { !it.needsMissing }
+        val results = computeCt3History(ct3Qr, wanted.keys)
+            .filter { (id, result) -> wanted[id]?.let { !needsMissingRecords(result, it) } ?: false }
         // Still the current reading, unless its successor is due.
         val liveId = ct3HeldLiveId.takeIf {
             it == lastGlucoseId && it in results &&
@@ -5143,6 +5144,32 @@ class AnytimeBleManager(
         )
     }
 
+    /**
+     * Whether missing CT3 records could still change this value, or move it to the other side of
+     * one of the user's alert limits. There even a small difference decides, so the range counts
+     * with a margin of its own width, which vanishes along with it.
+     */
+    private fun needsMissingRecords(result: AnytimeAlgorithm.Result, sampleMs: Long): Boolean {
+        val possible = result.possibleMgdl
+        if (result.needsMissing || possible == null || possible.first == possible.last) return result.needsMissing
+        val margin = possible.last - possible.first
+        val perUnit = if (Applic.unit == 1) MGDL_PER_MMOLL_DISPLAY else 1f
+        // One at a time: a series would replace the baseline that real readings are calibrated with.
+        fun displayed(mgdl: Int): Float {
+            val stock = mgdl.coerceAtLeast(1) / perUnit
+            return tk.glucodata.CalibrationAccess.getIntegratedCalibratedSeries(
+                values = floatArrayOf(stock),
+                timestamps = longArrayOf(sampleMs),
+                isRawMode = false,
+                sensorIdOverride = SerialNumber,
+            ).firstOrNull()?.takeIf { it.isFinite() } ?: stock
+        }
+        val low = displayed(possible.first - margin)
+        val high = displayed(possible.last + margin)
+        return listOf(Natives.alarmlow(), Natives.alarmverylow(), Natives.alarmhigh(), Natives.alarmveryhigh())
+            .any { it in minOf(low, high)..maxOf(low, high) }
+    }
+
     private fun commitReading(
         result: AnytimeAlgorithm.Result,
         sampleMs: Long,
@@ -5174,7 +5201,7 @@ class AnytimeBleManager(
         }
         // The same for a CT3 value that missing records could still change. Unlike during
         // warm-up nobody expects this, so the loss-of-signal alarm keeps running; see reconnect.
-        if (result.needsMissing) {
+        if (needsMissingRecords(result, sampleMs)) {
             synchronized(ct3ProvisionalHistory) { ct3HeldBack.add(result.glucoseId) }
             if (live) {
                 ct3HeldLiveId = result.glucoseId

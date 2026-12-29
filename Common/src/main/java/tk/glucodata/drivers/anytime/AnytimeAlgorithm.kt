@@ -38,10 +38,34 @@ object AnytimeAlgorithm {
     // When a CT3 value counts as independent of missing records; see [assumeMissingCt3].
     private const val CT3_AGREEMENT_MGDL = 5f
     private const val CT3_AGREEMENT_SHARE = 0.05f
-    private const val CT3_ASSUMED_DRIFT = 0.03f
-    private const val CT3_ASSUMED_DRIFT_DOWN = 0.4f
-    private const val CT3_ASSUMED_DRIFT_UP = 0.6f
+    private const val CT3_ASSUMED_LOW_MGDL = 40f
+    private const val CT3_ASSUMED_HIGH_MGDL = 400f
     private const val CT3_START_RECORDS = 3
+
+    /** mg/dL per nA, times K. */
+    private const val CT3_MGDL_K_PER_NA = 12f
+
+    /** From 70 nA on, the algorithm reports a signal error instead. */
+    private const val CT3_ASSUMED_HIGH_NA = 65f
+
+    /**
+     * What missing records may have held: the current at a position in a gap of a given size, from
+     * the straight line across the gap and the lowest and highest current there could be. Either
+     * extreme throughout, only at the start, only at the end, and changing over to the other one.
+     */
+    private val ct3AssumedGaps: List<(position: Int, size: Int, line: Float, low: Float, high: Float) -> Float> =
+        listOf(true, false).flatMap { lowEnd ->
+            fun end(low: Float, high: Float) = if (lowEnd) low else high
+            fun other(low: Float, high: Float) = if (lowEnd) high else low
+            listOf<(Int, Int, Float, Float, Float) -> Float>(
+                { _, _, _, low, high -> end(low, high) },
+                { position, _, line, low, high -> if (position < 5) end(low, high) else line },
+            ) + listOf(2, 5).map<Int, (Int, Int, Float, Float, Float) -> Float> { last ->
+                { position, size, line, low, high -> if (position >= size - last) end(low, high) else line }
+            } + listOf(2, 5, 10).map<Int, (Int, Int, Float, Float, Float) -> Float> { last ->
+                { position, size, _, low, high -> if (position >= size - last) end(low, high) else other(low, high) }
+            }
+        }
 
     private const val TAG = AnytimeConstants.TAG
 
@@ -95,7 +119,7 @@ object AnytimeAlgorithm {
         /** It started after the session did, so nothing says how far off it is. */
         var missesStart: Boolean = false
 
-        /** The same calculation with the missing records assumed low and high; none while none is missing. */
+        /** The same calculation for each of [ct3AssumedGaps]; none while no record is missing. */
         var assumed: List<NativePort> = emptyList()
 
         fun copy() = NativePort(state.copy()).also {
@@ -223,8 +247,9 @@ object AnytimeAlgorithm {
         if (record.glucoseId > port.previousGlucoseId + 1) assumeMissingCt3(port, record, calibration)
         val out = feedCt3(port, record, calibration, references)
         val possible = port.assumed.map { feedCt3(it, record, calibration, references).mgdl } + out.mgdl
+        val possibleMgdl = possible.min()..possible.max()
         val needsMissing = port.missesStart ||
-            possible.max() - possible.min() > maxOf(CT3_AGREEMENT_MGDL, out.mgdl * CT3_AGREEMENT_SHARE)
+            possibleMgdl.last - possibleMgdl.first > maxOf(CT3_AGREEMENT_MGDL, out.mgdl * CT3_AGREEMENT_SHARE)
 
         val mmol = out.glucose.coerceAtLeast(AnytimeConstants.ALGO_MMOL_FLOOR.toFloat())
         val mgdlTimes10 = (out.mgdl * 10)
@@ -243,6 +268,7 @@ object AnytimeAlgorithm {
             rawMgdl = rawMgdl,
             atFloor = out.glucose <= AnytimeConstants.CT3_NATIVE_MMOL_FLOOR,
             needsMissing = needsMissing,
+            possibleMgdl = possibleMgdl,
         )
     }
 
@@ -287,32 +313,32 @@ object AnytimeAlgorithm {
 
     /**
      * Records are missing before [next]. The vendor algorithm just carries on, and depending on
-     * what they held the result is then right or up to 170 mg/dL off. To tell which, two more
-     * states get a straight line across the gap, one lower and one higher by
-     * [CT3_ASSUMED_DRIFT] per record away from a known one. While they and the real state
-     * agree, the missing records do not matter.
+     * what they held the result is then right or up to 170 mg/dL off. What they held can't be
+     * guessed: a dip in the gap may leave no trace in the records around it. So more states get
+     * the most extreme gaps, see [ct3AssumedGaps]. Once all of them agree with the real state,
+     * the missing records no longer matter.
      *
-     * Without the start of the session this says nothing: all three would settle on the same
+     * Without the start of the session this says nothing: all of them would settle on the same
      * wrong level. Up to [CT3_START_RECORDS] records there are compared like any other gap.
      */
     private fun assumeMissingCt3(port: NativePort, next: AnytimeRawRecord, calibration: AnytimeQrCalibration) {
         val before = port.previousRecord
         if (before == null && next.glucoseId > CT3_START_RECORDS) port.missesStart = true
         if (port.missesStart) return
-        if (port.assumed.isEmpty()) port.assumed = listOf(port.copy(), port.copy())
+        if (port.assumed.isEmpty()) port.assumed = ct3AssumedGaps.map { port.copy() }
         val from = before ?: next
-        val gap = (next.glucoseId - port.previousGlucoseId).toFloat()
-        for (id in port.previousGlucoseId + 1 until next.glucoseId) {
-            val share = (id - port.previousGlucoseId) / gap
+        val first = port.previousGlucoseId + 1
+        val size = next.glucoseId - first
+        val low = CT3_ASSUMED_LOW_MGDL * calibration.k / CT3_MGDL_K_PER_NA
+        val high = minOf(CT3_ASSUMED_HIGH_NA, CT3_ASSUMED_HIGH_MGDL * calibration.k / CT3_MGDL_K_PER_NA)
+        for (position in 0 until size) {
+            val share = (position + 1f) / (size + 1)
             fun line(value: (AnytimeRawRecord) -> Float) = value(from) + (value(next) - value(from)) * share
-            val fromKnown = if (before == null) next.glucoseId - id else minOf(id - port.previousGlucoseId, next.glucoseId - id)
-            val drift = CT3_ASSUMED_DRIFT * fromKnown
-            val factors = listOf(1f - minOf(CT3_ASSUMED_DRIFT_DOWN, drift), 1f + minOf(CT3_ASSUMED_DRIFT_UP, drift))
-            port.assumed.zip(factors).forEach { (assumed, factor) ->
+            port.assumed.zip(ct3AssumedGaps).forEach { (assumed, current) ->
                 val record = next.copy(
-                    glucoseId = id,
-                    iwNa = line { it.iwNa } * factor,
-                    ibNa = line { it.ibNa } * factor,
+                    glucoseId = first + position,
+                    iwNa = current(position, size, line { it.iwNa }, low, high),
+                    ibNa = line { it.ibNa },
                     temperatureC = line { it.temperatureC },
                 )
                 feedCt3(assumed, record, calibration, references = emptyList())
@@ -354,6 +380,8 @@ object AnytimeAlgorithm {
         val atFloor: Boolean = false,
         /** CT3 only: earlier records are missing that could change this value, so it must not be shown or stored. */
         val needsMissing: Boolean = false,
+        /** CT3 only: what this value could be, depending on the missing records. */
+        val possibleMgdl: IntRange? = null,
     ) {
         val mgdl: Float get() = mgdlTimes10 / 10f
     }
