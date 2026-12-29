@@ -202,25 +202,25 @@ fun DisclosingSwitchCard(
 internal fun IconSectionHeader(
     title: String,
     icon: ImageVector,
+    modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.primary,
     searchAnchor: String? = null,
-    alignWithListItem: Boolean = false,
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .settingsSearchAnchor(searchAnchor, RoundedCornerShape(12.dp))
             .padding(horizontal = 16.dp, vertical = 8.dp)
             .semantics(mergeDescendants = true) { heading() },
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(if (alignWithListItem) 12.dp else 8.dp)
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Icon(
             icon,
             contentDescription = null,
             tint = color,
             // Keep the list's leading slot while letting the heading carry the emphasis.
-            modifier = if (alignWithListItem) Modifier.size(24.dp).padding(4.dp) else Modifier.size(20.dp)
+            modifier = Modifier.size(24.dp).padding(2.dp)
         )
         Text(
             text = title,

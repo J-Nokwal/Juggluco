@@ -31,14 +31,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -79,6 +82,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
@@ -193,29 +197,38 @@ fun CgmReadinessScreen(navController: NavController) {
             )
         }
     ) { padding ->
-        Column(
-            modifier = Modifier.fillMaxSize()
-                .verticalScroll(rememberScrollState().scrollsUnderTopBar())
-                .padding(padding)
-                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        val ready = groups[CgmReadinessStatus.Ready].orEmpty()
+        val arrangement = remember(groups) {
+            if (ready.isEmpty() || groups.size == 1) Arrangement.Top
+            else object : Arrangement.Vertical {
+                // In a short list, move the Ready heading and its rows to the bottom together.
+                override fun Density.arrange(totalSize: Int, sizes: IntArray, outPositions: IntArray) {
+                    with(Arrangement.Top) { arrange(totalSize, sizes, outPositions) }
+                    val space = totalSize - sizes.sum()
+                    for (i in sizes.lastIndex - ready.size..sizes.lastIndex) outPositions[i] += space
+                }
+            }
+        }
+        LazyColumn(
+            state = rememberLazyListState().scrollsUnderTopBar(),
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
+            verticalArrangement = arrangement,
         ) {
             groups.forEach { (status, checks) ->
                 if (status != CgmReadinessStatus.Ready) {
-                    ReadinessGroup(status, checks, actionHandler)
+                    readinessGroup(status, checks, actionHandler, first = status == groups.firstKey())
                 }
             }
             // Android cannot verify manufacturer-specific background restrictions.
-            CheckDescription(
-                title = stringResource(R.string.cgm_readiness_manufacturer_title),
-                detail = stringResource(R.string.cgm_readiness_manufacturer_detail),
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            )
-            groups[CgmReadinessStatus.Ready]?.let { checks ->
-                // Use spare height to separate completed checks from the work above.
-                if (groups.size > 1) Spacer(Modifier.weight(1f))
-                ReadinessGroup(CgmReadinessStatus.Ready, checks, actionHandler)
+            item(key = "background-advice") {
+                CheckDescription(
+                    title = stringResource(R.string.cgm_readiness_manufacturer_title),
+                    detail = stringResource(R.string.cgm_readiness_manufacturer_detail),
+                    modifier = checkMotion().padding(horizontal = 16.dp, vertical = 24.dp),
+                )
             }
+            if (ready.isNotEmpty()) readinessGroup(CgmReadinessStatus.Ready, ready, actionHandler)
         }
     }
 }
@@ -470,11 +483,50 @@ private fun CgmReadinessAction.illustration(): ImageVector = when (this) {
 }
 
 @Composable
-private fun ReadinessGroup(
+private fun LazyItemScope.checkMotion(): Modifier {
+    val motion = MaterialTheme.motionScheme
+    return Modifier.animateItem(
+        fadeInSpec = motion.defaultEffectsSpec(),
+        placementSpec = motion.defaultSpatialSpec(),
+        fadeOutSpec = motion.fastEffectsSpec(),
+    )
+}
+
+private fun LazyListScope.readinessGroup(
     status: CgmReadinessStatus,
     checks: List<CgmReadinessItem>,
     onAction: (CgmReadinessAction) -> Unit,
+    first: Boolean = false,
 ) {
+    if (status != CgmReadinessStatus.Inactive) {
+        item(key = status.name) {
+            IconSectionHeader(
+                title = stringResource(status.labelRes()),
+                icon = status.symbol(),
+                color = status.statusColor().semanticReadableOn(MaterialTheme.colorScheme.surface),
+                modifier = checkMotion().padding(top = if (first || status == CgmReadinessStatus.Ready) 0.dp else 12.dp),
+            )
+        }
+    }
+    // Fade a changed check between sections. Its neighbours slide into place.
+    itemsIndexed(checks, key = { _, check -> "${status.name}:${check.id}" }) { index, check ->
+        val gap = if (index == 0 && status == CgmReadinessStatus.Inactive) 12.dp else ListItemDefaults.SegmentedGap
+        ReadinessRow(
+            check, index, checks.size, onAction,
+            modifier = checkMotion().padding(top = gap),
+        )
+    }
+}
+
+@Composable
+private fun ReadinessRow(
+    check: CgmReadinessItem,
+    index: Int,
+    count: Int,
+    onAction: (CgmReadinessAction) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val status = check.status
     val colors = MaterialTheme.colorScheme
     val accent = status.statusColor()
     val container = status.containerColor()
@@ -483,55 +535,41 @@ private fun ReadinessGroup(
     val label = stringResource(status.labelRes())
     val foreground = when (status) {
         CgmReadinessStatus.Critical -> colors.onErrorContainer
-        CgmReadinessStatus.Ready -> accent.semanticReadableOn(container)
+        CgmReadinessStatus.Ready -> colors.onSurfaceVariant
         else -> colors.onSurface
     }.readableOn(container, colors.onSurface)
     val supporting = if (critical) foreground.copy(alpha = 0.9f) else colors.onSurfaceVariant
     val rowColors = ListItemDefaults.segmentedColors(
         containerColor = container,
         contentColor = foreground,
-        leadingContentColor = accent.semanticReadableOn(container, minRatio = 3f),
+        leadingContentColor = if (ready) foreground else accent.semanticReadableOn(container, minRatio = 3f),
         trailingContentColor = colors.onSurfaceVariant.copy(alpha = 0.6f).semanticReadableOn(container, minRatio = 3f),
         supportingContentColor = supporting.readableOn(container, foreground),
     )
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (status != CgmReadinessStatus.Inactive) {
-            IconSectionHeader(
-                title = label,
-                icon = status.symbol(),
-                color = accent.semanticReadableOn(colors.surface),
-                alignWithListItem = true,
-            )
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-            checks.forEachIndexed { index, check ->
-                val action = check.action
-                val actionLabel = stringResource(action.label)
-                SegmentedListItem(
-                    onClick = { onAction(action) },
-                    modifier = Modifier.fillMaxWidth().semantics {
-                        stateDescription = label
-                        onClick(label = actionLabel, action = null)
-                    },
-                    shapes = ListItemDefaults.segmentedShapes(index, checks.size),
-                    colors = rowColors,
-                    verticalAlignment = Alignment.CenterVertically,
-                    leadingContent = { Icon(action.illustration(), contentDescription = null) },
-                    trailingContent = if (action.opensSettings) {
-                        { Icon(Symbols.OpenInNewFilled, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                    } else null,
-                    supportingContent = if (ready) null else {
-                        { Text(stringResource(check.detailRes)) }
-                    },
-                ) {
-                    Text(
-                        stringResource(check.titleRes),
-                        style = if (critical) MaterialTheme.typography.bodyLargeEmphasized else LocalTextStyle.current,
-                    )
-                }
-            }
-        }
+    val action = check.action
+    val actionLabel = stringResource(action.label)
+    SegmentedListItem(
+        onClick = { onAction(action) },
+        modifier = modifier.fillMaxWidth().semantics {
+            stateDescription = label
+            onClick(label = actionLabel, action = null)
+        },
+        shapes = ListItemDefaults.segmentedShapes(index, count),
+        colors = rowColors,
+        verticalAlignment = Alignment.CenterVertically,
+        leadingContent = { Icon(action.illustration(), contentDescription = null) },
+        trailingContent = if (action.opensSettings) {
+            { Icon(Symbols.OpenInNewFilled, contentDescription = null, modifier = Modifier.size(18.dp)) }
+        } else null,
+        supportingContent = if (ready) null else {
+            { Text(stringResource(check.detailRes)) }
+        },
+    ) {
+        Text(
+            stringResource(check.titleRes),
+            style = if (critical) MaterialTheme.typography.bodyLargeEmphasized else LocalTextStyle.current,
+        )
     }
 }
 
@@ -558,7 +596,7 @@ private fun CgmReadinessStatus.containerColor(): Color {
             .compositeOver(colors.surfaceContainerHigh)
         CgmReadinessStatus.Advisory -> colors.secondaryContainer
         CgmReadinessStatus.Inactive -> colors.surfaceContainerHigh
-        CgmReadinessStatus.Ready -> StatusPalette.success().copy(alpha = 0.20f)
+        CgmReadinessStatus.Ready -> StatusPalette.success().copy(alpha = 0.06f)
             .compositeOver(colors.surfaceContainer)
     }
 }

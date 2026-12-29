@@ -220,6 +220,38 @@ class CgmReadinessLayoutTests {
     }
 
     @Test
+    fun newCriticalChecksAppearAboveTheReadyListWhenAtTheTop() {
+        shadowOf(app).grantPermissions(permission.POST_NOTIFICATIONS)
+        show(ThemeMode.DARK, width = 448, inset = 0) { CgmReadinessScreen(rememberNavController()) }
+        capture("ready-dark")
+        shadowOf(app).denyPermissions(permission.BLUETOOTH_SCAN, permission.BLUETOOTH_CONNECT)
+        restrictBackgroundWork()
+        ShadowSettings.setCanDrawOverlays(false)
+        compose.onNode(hasContentDescription(app.getString(R.string.refresh)) and hasClickAction()).performClick()
+        text(R.string.cgm_readiness_status_critical).assertIsDisplayed()
+        text(R.string.cgm_readiness_nearby_title).assertIsDisplayed().assertHasClickAction()
+        capture("permissions-dark")
+    }
+
+    @Test
+    fun grantingNotificationsMovesTheRemainingChecksIntoPlace() {
+        restrictBackgroundWork()
+        show(ThemeMode.DARK, width = 448, inset = 0) { CgmReadinessScreen(rememberNavController()) }
+        val battery = text(R.string.cgm_readiness_battery_restricted)
+        val before = battery.getBoundsInRoot().top
+        shadowOf(app).grantPermissions(permission.POST_NOTIFICATIONS)
+        compose.mainClock.autoAdvance = false
+        compose.onNode(hasContentDescription(app.getString(R.string.refresh)) and hasClickAction()).performClick()
+        compose.mainClock.advanceTimeBy(96)
+        val moving = battery.getBoundsInRoot().top
+        compose.mainClock.autoAdvance = true
+        val after = battery.getBoundsInRoot().top
+        assertTrue("Battery row should move upward ($before, $moving, $after)", before > moving && moving > after)
+        readyCheck(R.string.cgm_readiness_notification_permission_title).assertHasClickAction()
+        capture("updated-dark")
+    }
+
+    @Test
     fun inactiveOverlayRemainsAccessibleWithoutAnUnnecessaryWarning() {
         ShadowSettings.setCanDrawOverlays(false)
         show(ThemeMode.LIGHT, inset = 0) { CgmReadinessScreen(rememberNavController()) }
@@ -235,15 +267,19 @@ class CgmReadinessLayoutTests {
             CgmReadinessScreen(rememberNavController())
         }
         capture("mixed-rtl")
+        val list = compose.onNode(hasScrollToIndexAction())
         for (id in listOf(
             R.string.cgm_readiness_notifications_off,
             R.string.cgm_readiness_battery_restricted,
             R.string.cgm_readiness_data_saver_title,
         )) {
+            list.performScrollToNode(hasText(app.getString(id)))
             val row = text(id).performScrollTo().assertHasClickAction().assertIsDisplayed()
             assertEquals(row.getUnclippedBoundsInRoot(), row.getBoundsInRoot())
         }
+        list.performScrollToNode(hasText(app.getString(R.string.cgm_readiness_manufacturer_detail)))
         text(R.string.cgm_readiness_manufacturer_detail).performScrollTo().assertIsDisplayed()
+        list.performScrollToNode(hasText(app.getString(R.string.cgm_readiness_exact_alarm_title)))
         readyCheck(R.string.cgm_readiness_exact_alarm_title).performScrollTo().assertIsDisplayed().assertHasClickAction()
     }
 
