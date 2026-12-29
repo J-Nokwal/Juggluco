@@ -5162,8 +5162,9 @@ class AnytimeBleManager(
      */
     private fun needsMissingRecords(result: AnytimeAlgorithm.Result, sampleMs: Long): Boolean {
         val possible = result.possibleMgdl
-        if (result.needsMissing || possible == null || possible.first == possible.last) return result.needsMissing
+        if (result.needsMissing || possible == null) return result.needsMissing
         val margin = possible.last - possible.first
+        if (margin == 0 && !result.possiblyAtFloor) return false
         val perUnit = if (Applic.unit == 1) MGDL_PER_MMOLL_DISPLAY else 1f
         // One at a time: a series would replace the baseline that real readings are calibrated with.
         fun displayed(mgdl: Int): Float {
@@ -5175,10 +5176,12 @@ class AnytimeBleManager(
                 sensorIdOverride = SerialNumber,
             ).firstOrNull()?.takeIf { it.isFinite() } ?: stock
         }
-        val low = displayed(possible.first - margin)
-        val high = displayed(possible.last + margin)
+        val ends = mutableListOf(displayed(possible.first - margin), displayed(possible.last + margin))
+        // At the floor a value is shown as it is, however much the calibration would add.
+        val floor = (AnytimeConstants.CT3_NATIVE_MMOL_FLOOR * MGDL_PER_MMOLL_DISPLAY).roundToInt()
+        if (result.possiblyAtFloor || possible.first - margin <= floor) ends += floor / perUnit
         return listOf(Natives.alarmlow(), Natives.alarmverylow(), Natives.alarmhigh(), Natives.alarmveryhigh())
-            .any { it in minOf(low, high)..maxOf(low, high) }
+            .any { it in ends.min()..ends.max() }
     }
 
     private fun commitReading(

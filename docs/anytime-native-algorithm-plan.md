@@ -819,6 +819,9 @@ Implemented:
   records around it. So 14 more states get extreme gaps (40 or 400 mg/dL throughout, at the start,
   at the end, or changing over). A value is used once all of them agree within 5 mg/dL or 5 % and
   their range, widened by its own width on both sides, contains none of the user's alert limits.
+  Values at the output floor are shown without the user's calibration, so the range is taken from
+  what would be shown: with a large upward calibration a floor and a value just above it lie on
+  different sides of the low limit.
   Without the start of the session (more than 3 records) nothing is used until it is loaded: all
   states would settle on the same wrong level. Held values reach neither Room, the native mirror,
   the display, alerts nor sharing, and the extra states are never stored. No timeout releases one.

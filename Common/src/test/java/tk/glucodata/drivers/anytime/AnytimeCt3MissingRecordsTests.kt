@@ -19,6 +19,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import tk.glucodata.Applic
+import tk.glucodata.CalibrationAccess
+import tk.glucodata.CalibrationProvider
 import tk.glucodata.GlucoseAlarmHandler
 import tk.glucodata.HistoryRepositoryAccess
 import tk.glucodata.HistoryRepositoryBridge
@@ -95,6 +97,7 @@ class AnytimeCt3MissingRecordsTests {
         stop()
         AnytimeRegistry.removeSensor(Applic.app, ID)
         bridgeField.set(HistoryRepositoryAccess, previousBridge)
+        CalibrationAccess.unregisterForTests()
         AnytimeMirrorTestNatives.lossAlarm = false
         AnytimeMirrorTestNatives.alarmLow = 70f
         Applic.unit = 0
@@ -337,6 +340,45 @@ class AnytimeCt3MissingRecordsTests {
         pulled((610..629) + 700)
         assertEquals(listOf("publish"), events.filter { it == "publish" })
         assertEquals(complete.getValue(701), newestRow().second, 0f)
+    }
+
+    /** At the floor a value is shown as it is, one just above it with the user's calibration. */
+    @Test
+    fun aCalibrationDoesNotHideThatAReadingMayBeAtTheFloor() {
+        var shown = 0
+        for (level in listOf(3.7704f, 3.7744f, 3.7836f)) {
+            session = (0..740).map { id ->
+                val nA = if (id < 500) 10f else if (id in 650..657) 4.2667f else level
+                AnytimeRawRecord(0, id, nA, nA, 33f, ByteArray(0))
+            }
+            val full = AnytimeAlgorithm.computeCt3History(
+                "floor-$level", session, 0, AnytimeQr.parse("B120900000000128070X9")!!,
+                AnytimeConstants.resolveFamily("SN9900000001"), emptyList(),
+            ).mapValues { (_, result) -> if (result.atFloor) result.mgdl else result.mgdl + 45f }
+            CalibrationAccess.register(object : CalibrationProvider {
+                override fun hasActiveCalibration(isRawMode: Boolean, sensorId: String?) = true
+
+                override fun getCalibratedValue(
+                    value: Float, timestamp: Long, isRawMode: Boolean, emitDiagnostics: Boolean, sensorId: String?,
+                ) = value + 45f
+
+                override fun getIntegratedCalibratedSeries(
+                    values: FloatArray, timestamps: LongArray, isRawMode: Boolean, sensorId: String?,
+                ) = FloatArray(values.size) { values[it] + 45f }
+            })
+            followed(649)
+            for (id in 658..740) {
+                liveWithoutDelivery(id)
+                if (heldLiveId() >= 0) continue
+                shown++
+                val now = newestRow().second
+                assertEquals("$level, record $id: $now, ${full[id]}", full.getValue(id) < 70f, now < 70f)
+            }
+            tearDown()
+            rows.clear()
+            setUp()
+        }
+        assertTrue("$shown shown", shown > 0)
     }
 
     @Test

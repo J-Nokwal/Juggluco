@@ -246,8 +246,8 @@ object AnytimeAlgorithm {
         val rawMgdl = computeLinear(record, calibration.k, calibration.r, family, calibration.voltageFlag).rawMgdl
         if (record.glucoseId > port.previousGlucoseId + 1) assumeMissingCt3(port, record, calibration)
         val out = feedCt3(port, record, calibration, references)
-        val possible = port.assumed.map { feedCt3(it, record, calibration, references).mgdl } + out.mgdl
-        val possibleMgdl = possible.min()..possible.max()
+        val possible = port.assumed.map { feedCt3(it, record, calibration, references) } + out
+        val possibleMgdl = possible.minOf { it.mgdl }..possible.maxOf { it.mgdl }
         val needsMissing = port.missesStart ||
             possibleMgdl.last - possibleMgdl.first > maxOf(CT3_AGREEMENT_MGDL, out.mgdl * CT3_AGREEMENT_SHARE)
 
@@ -266,11 +266,14 @@ object AnytimeAlgorithm {
             warnCode = out.warn,
             source = Source.NATIVE_PORT,
             rawMgdl = rawMgdl,
-            atFloor = out.glucose <= AnytimeConstants.CT3_NATIVE_MMOL_FLOOR,
+            atFloor = out.isAtFloor(),
             needsMissing = needsMissing,
             possibleMgdl = possibleMgdl,
+            possiblyAtFloor = possible.any { it.isAtFloor() } && !possible.all { it.isAtFloor() },
         )
     }
+
+    private fun AnytimeNativeOutput.isAtFloor() = glucose <= AnytimeConstants.CT3_NATIVE_MMOL_FLOOR
 
     /** One record through one state. */
     private fun feedCt3(
@@ -382,6 +385,8 @@ object AnytimeAlgorithm {
         val needsMissing: Boolean = false,
         /** CT3 only: what this value could be, depending on the missing records. */
         val possibleMgdl: IntRange? = null,
+        /** CT3 only: whether it is at the floor depends on the missing records. */
+        val possiblyAtFloor: Boolean = false,
     ) {
         val mgdl: Float get() = mgdlTimes10 / 10f
     }
