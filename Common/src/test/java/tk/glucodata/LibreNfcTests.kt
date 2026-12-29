@@ -65,6 +65,17 @@ class LibreNfcTests {
         assertNull(dispatch(tag(4)))
     }
 
+    @Test fun savedOptOutDoesNotHideSettingsBeforeAnyReaderHasStarted() {
+        val pm = app.packageManager
+        pm.setComponentEnabledSetting(ComponentName(app, "tk.glucodata.glucodata"),
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
+        shadowOf(pm).setSystemFeature(PackageManager.FEATURE_NFC, true)
+        assertFalse(LibreNfc.globalEnabled(app))
+        assertTrue(LibreNfc.isSupported(app))
+        shadowOf(pm).setSystemFeature(PackageManager.FEATURE_NFC, false)
+        assertFalse(LibreNfc.isSupported(app))
+    }
+
     @Test fun idleReaderReleasesNfcWithoutDisablingPensOrOttai() {
         assertEquals(0, LibreNfc.readerFlags(false, false, false))
         val pen = LibreNfc.readerFlags(false, false, true)

@@ -389,7 +389,7 @@ public class ScanNfcV {
             }
             // A successful pairing, reading or warm-up finishes setup. Leave failures
             // and a first activation needing another tap on the scan step.
-            completed = value > 0 || ret == 5 || ret == 7;
+            completed = completesSetup(ret, value);
             if (value == 0) {
                 curve.render.badscan = ret;
                 failure(vibrator);
@@ -409,6 +409,12 @@ public class ScanNfcV {
 
     /** Set by {@code Natives.nfcdata} (g.cpp {@code restartBleFlag}), after the shift by 16. */
     static final int RESTART_BLE_FLAG = 0x40;
+
+    static boolean completesSetup(int resultCode, int value) {
+        // After the streaming flags are handled, the high byte still carries warm-up minutes.
+        int status = resultCode & 0xFF;
+        return value > 0 || status == 5 || status == 7;
+    }
 
     static boolean shouldSyncDecodedHistory(int resultCode, int glucoseValue) {
         return glucoseValue > 0 || (resultCode & 0x7F) <= 9;

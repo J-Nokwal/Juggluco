@@ -1188,7 +1188,7 @@ private    void mksettings(MainActivity context) {
    CheckBox globalscan = new CheckBox(context);
     globalscan.setText(R.string.libre2_global_nfc);
 
-    final var hasnfc=MainActivity.hasnfc;
+    final var hasnfc = tk.glucodata.LibreNfc.isSupported(context);
       final  CheckBox nfcsound=hasnfc?new CheckBox(context):null;
     if(hasnfc)  {
         nfcsound.setText(R.string.nfcsound);

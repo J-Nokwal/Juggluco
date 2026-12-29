@@ -680,8 +680,6 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
         handleIntent(intent);
     }
 
-    public static boolean hasnfc = false;
-
     private static boolean askNFC = true;
 
     public void setnfc() {
@@ -708,7 +706,6 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
             }
             if (!Natives.nfcsound()) flags |= NfcAdapter.FLAG_READER_NO_PLATFORM_SOUNDS;
             mNfcAdapter.enableReaderMode(this, this, flags, null);
-            hasnfc = true;
         } catch (Throwable error) {
             Log.stack(LOG_ID, "setnfc", error);
         }

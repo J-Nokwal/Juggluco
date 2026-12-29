@@ -18,6 +18,10 @@ object LibreNfc {
     private fun receiver(context: Context) = ComponentName(context, "tk.glucodata.glucodata")
 
     @JvmStatic
+    fun isSupported(context: Context): Boolean =
+        context.packageManager.hasSystemFeature(PackageManager.FEATURE_NFC)
+
+    @JvmStatic
     fun globalEnabled(context: Context): Boolean = try {
         context.packageManager.getComponentEnabledSetting(receiver(context)) !=
             PackageManager.COMPONENT_ENABLED_STATE_DISABLED
