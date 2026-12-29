@@ -781,20 +781,34 @@ Implemented:
   (3) The port was fed live records only. Its warm-up gain (0.7 to 1.0 over 600 records)
   then starts wherever the app joins, up to 43 % high, and pulled history was LINEAR. The
   state is now rebuilt from the cached raw records, and history goes through the same chain.
-  Checked by simulation and unit tests only: no vendor-oracle run beyond 200 samples, and
-  no comparison on a real sensor. The first live reading after joining is still a cold one.
+  No comparison on a real sensor.
   **Open:** the former app remap sent ids 9 and 12 to kernel 3 only when the code's voltage
   flag was 0. With flag 1 (codes starting with a letter) the vendor runs `PX6`/`PX6_2`, which
   are not ported; those sensors get the `yqidui_PX3` port and may differ from the vendor app.
-  **Open:** after a signal error (0x0f touch, 0x10 above 70 nA) the port starts again from its
-  floor and may rise 0.5 mmol/L per record. In a simulation at a steady 113 mg/dL, three bad
-  records were followed by 31, 31, 31, 36, 45, 54, 63 mg/dL. Whether the vendor library does the
-  same is not known; the fixture has no signal error. A fingerstick is only accepted once the
-  trend is back (about 11 records later).
   **Fingersticks:** each is replayed on the record that first used it, so a rebuilt state matches
   the uninterrupted one. None is used while the output is at the floor (1.7 mmol/L). The stored
   value does not show that: with K 1.28 and R 0.7, 3.0 nA is floored and 3.4 nA is not, and both
   are 31 mg/dL.
+- 2026-12-29: **CT3 port compared with the vendor library over whole sessions.** The
+  200-sample fixture never reached the later stages, where the port differed. `yqidui_PX3` of
+  the shipped `libalgorithm-jni.so` (arm64, SHA-256
+  `1303a4488524d66e37c64d93c315d40de6c5695972b606252e220d664acd18ce`) was run in Unicorn, with
+  `ZBWBL` (PULSE, left out of the port) answering "no", next to the port: 74 synthetic sessions
+  of up to 5,000 records with gaps, late joins, signal errors, noise, temperature steps,
+  fingersticks and twelve K/R pairs. The previous port was more than 20 mg/dL off on 149,153 of
+  the 306,285 records; it now gives the same mg/dL, error and trend on all of them. Corrected:
+  (1) the baseline step at record 2421 is an unsigned comparison (`0x180ac cmp w10,#0x13; b.hi`);
+  compared signed it ran from about record 960, set the baseline to a fraction of the signal and
+  pulled the output to 31 mg/dL for good. (2) A signal error clears only that record's values and
+  the trend, not the level, the averages and the gain, so the output carries on afterwards.
+  (3) Once the ring is full, the previous signal was not updated and the 10-sample mean summed
+  14, so the touch and noise errors came at the wrong times. (4) The take-off check divided the
+  15-sample variance by 240. (5) The low-signal error compared the float's bits as an integer and
+  never fired; such a record does not advance the gain ramp. (6) The statistics start at record
+  19. (7) The sensitivity ramp counter shared a field with another value. (8) An outlier is not
+  counted towards the baseline. (9) The trend spans the whole ring, not one record, and a
+  fingerstick is not taken while glucose falls fast. Errors 0x0c and 0x0e did not occur in these
+  sessions, and none of this has been compared on a real sensor.
 - 2026-12-28: **SN99 connection, seen on a V1300 transmitter (Android 12).** The sensor opens
   its own MTU exchange (247) on connecting; discovering on that callback is dropped by the
   stack. Init (0x06) restarts a worn sensor at record 0 with a new warm-up, so adding one
