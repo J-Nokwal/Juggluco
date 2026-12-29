@@ -115,8 +115,8 @@ private enum class CgmReadinessStatus {
     Critical,
     Warning,
     Advisory,
-    Ready,
-    Inactive
+    Inactive,
+    Ready
 }
 
 private enum class CgmReadinessAction(val label: Int, val opensSettings: Boolean = true) {
@@ -475,20 +475,19 @@ private fun ReadinessGroup(
     val label = stringResource(status.labelRes())
     val foreground = when (status) {
         CgmReadinessStatus.Critical -> colors.onErrorContainer
-        CgmReadinessStatus.Ready -> colors.onSurfaceVariant
+        CgmReadinessStatus.Ready -> accent.semanticReadableOn(container)
         else -> colors.onSurface
     }.readableOn(container, colors.onSurface)
     val supporting = if (critical) foreground.copy(alpha = 0.9f) else colors.onSurfaceVariant
-    val leading = if (ready) accent.copy(alpha = 0.8f) else accent
     val rowColors = ListItemDefaults.segmentedColors(
         containerColor = container,
         contentColor = foreground,
-        leadingContentColor = leading.semanticReadableOn(container, minRatio = 3f),
+        leadingContentColor = accent.semanticReadableOn(container, minRatio = 3f),
         trailingContentColor = colors.onSurfaceVariant.copy(alpha = 0.6f).semanticReadableOn(container, minRatio = 3f),
         supportingContentColor = supporting.readableOn(container, foreground),
     )
 
-    Column {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (!ready && status != CgmReadinessStatus.Inactive) {
             IconSectionHeader(
                 title = label,
@@ -551,7 +550,7 @@ private fun CgmReadinessStatus.containerColor(): Color {
             .compositeOver(colors.surfaceContainerHigh)
         CgmReadinessStatus.Advisory -> colors.secondaryContainer
         CgmReadinessStatus.Inactive -> colors.surfaceContainerHigh
-        CgmReadinessStatus.Ready -> StatusPalette.success().copy(alpha = 0.10f)
+        CgmReadinessStatus.Ready -> StatusPalette.success().copy(alpha = 0.20f)
             .compositeOver(colors.surfaceContainer)
     }
 }

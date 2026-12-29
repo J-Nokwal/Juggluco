@@ -200,6 +200,9 @@ class CgmReadinessLayoutTests {
         fun textStart(id: Int) = compose.onNodeWithText(app.getString(id), useUnmergedTree = true).getBoundsInRoot().left
         assertEquals(textStart(R.string.cgm_readiness_status_critical), textStart(R.string.cgm_readiness_nearby_title))
         assertEquals(textStart(R.string.cgm_readiness_status_recommended), textStart(R.string.cgm_readiness_data_saver_title))
+        val overlay = text(R.string.cgm_readiness_overlay_title).getBoundsInRoot()
+        val completed = readyCheck(R.string.cgm_readiness_exact_alarm_title).getBoundsInRoot()
+        assertTrue(overlay.bottom < completed.top)
         val notification = text(R.string.cgm_readiness_notifications_off).assertHasClickAction()
         val bounds = notification.getBoundsInRoot()
         assertEquals(416.dp, bounds.right - bounds.left)
