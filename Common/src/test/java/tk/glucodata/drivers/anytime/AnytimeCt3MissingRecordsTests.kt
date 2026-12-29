@@ -123,6 +123,12 @@ class AnytimeCt3MissingRecordsTests {
 
     private fun live(id: Int) = call("processRawRecords", listOf(session[id]), true)
 
+    /** As if the sensor no longer had what it is asked for. */
+    private fun liveWithoutDelivery(id: Int) {
+        live(id)
+        if (pullsStarted()) call("finishHistoryBackfill", false, false)
+    }
+
     /** Records [ids] arrive in one pull that then ends. */
     private fun pulled(ids: Iterable<Int>, complete: Boolean = true) {
         field("historyBackfillActive").setBoolean(manager, true)
@@ -198,18 +204,32 @@ class AnytimeCt3MissingRecordsTests {
     }
 
     @Test
-    fun aGapThatDoesNotMatterHoldsNothingBack() {
+    fun missingRecordsAreAskedForBeforeAnythingIsAssumedAboutThem() {
         followed(699)
         live(701)
-        assertEquals(-1, heldLiveId())
+        assertNothingShown("record 700 is on its way")
+        assertTrue(pullsStarted())
+
+        pulled(700..700)
         assertEquals(listOf("publish"), events.filter { it == "publish" })
-        assertEquals(complete.getValue(701), newestRow().second, 2f)
+        assertEquals("exact", complete.getValue(701), newestRow().second, 0f)
+    }
+
+    @Test
+    fun aGapThatNoLongerMattersIsNotWaitedForAgain() {
+        followed(699)
+        val firstShown = (701..720).first { liveWithoutDelivery(it); heldLiveId() < 0 }
+        assertTrue("$firstShown", firstShown <= 710)
+        events.clear()
+        live(firstShown + 1)
+        assertEquals("at once", listOf("publish"), events.filter { it == "publish" })
+        assertFalse(pullsStarted())
     }
 
     @Test
     fun aReadingIsShownAgainAsSoonAsTheGapNoLongerMatters() {
         followed(660)
-        val firstShown = (671..760).first { live(it); heldLiveId() < 0 }
+        val firstShown = (671..760).first { liveWithoutDelivery(it); heldLiveId() < 0 }
         assertTrue("held at first, shown at $firstShown", firstShown in 672..680)
         assertEquals(complete.getValue(firstShown), newestRow().second, 6f)
         assertTrue("without the missing records", AnytimeRegistry.loadCt3ProvisionalHistory(Applic.app, ID).isNotEmpty())
@@ -217,11 +237,7 @@ class AnytimeCt3MissingRecordsTests {
 
     @Test
     fun withoutTheStartOfTheSessionNoTimeoutReleasesAReading() {
-        for (id in 640..760) {
-            live(id)
-            // A pull ends without anything, as if the sensor no longer had them.
-            if (pullsStarted()) call("finishHistoryBackfill", false, false)
-        }
+        for (id in 640..760) liveWithoutDelivery(id)
         assertNothingShown("four hours of live readings")
         assertEquals(760, heldLiveId())
         assertTrue(rows.isEmpty())
@@ -249,6 +265,75 @@ class AnytimeCt3MissingRecordsTests {
         call("beginGattSession")
         live(721)
         assertTrue(pullsStarted())
+    }
+
+    @Test
+    fun aReadingBehindASecondGapStaysHeldUntilThatOneWasAskedFor() {
+        followed(609)
+        pulled(630..699)
+        events.clear()
+        rows.clear()
+        live(701)
+        assertEquals(701, heldLiveId())
+
+        // The pull that ends covered the first gap only.
+        field("historyStopBeforeId").setInt(manager, 650)
+        call("finishHistoryBackfill", true, false)
+        assertEquals("still waiting for 700", 701, heldLiveId())
+        assertNothingShown("700 was not asked for")
+
+        pulled((610..629) + 700)
+        assertEquals(listOf("publish"), events.filter { it == "publish" })
+        assertEquals(complete.getValue(701), newestRow().second, 0f)
+    }
+
+    /** The next request of the running pull, or null once it has ended. */
+    private fun nextRequest(): Int? {
+        field("historyPullInFlight").setBoolean(manager, false)
+        if (!pullsStarted()) return null
+        val next = call("nextBackfillIdSkippingCached", field("historyLastPulledId").getInt(manager) + 1) as Int
+        if (next < field("historyStopBeforeId").getInt(manager)) return next
+        call("finishHistoryBackfill", true, false)
+        return null
+    }
+
+    @Test
+    fun aRecordTheSensorNoLongerHasDoesNotKeepALaterOneFromBeingAskedFor() {
+        for (answersEmpty in listOf(true, false)) {
+            val timeout = field("historyPullTimeoutRunnable").get(manager) as Runnable
+            val gone = if (answersEmpty) 500 else 501
+            followed(499)
+            if (!answersEmpty) call("processRawRecords", listOf(session[500]), false)
+            pulled(gone + 1..699)
+            live(700)
+            while (nextRequest() != null) call("processRawRecords", emptyList<AnytimeRawRecord>(), false)
+            events.clear()
+            rows.clear()
+
+            // On the same connection, 701 goes missing too, but the sensor still has that one.
+            live(702)
+            assertNothingShown("701 was not asked for yet")
+            var requests = 0
+            while (true) {
+                val id = nextRequest() ?: break
+                assertTrue("${++requests} requests", requests < 10)
+                when {
+                    id == 701 -> call("processRawRecords", listOf(session[701]), false)
+                    answersEmpty -> call("processRawRecords", emptyList<AnytimeRawRecord>(), false)
+                    else -> {
+                        field("historyPullInFlight").setBoolean(manager, true)
+                        field("historyLastPulledId").setInt(manager, id - 1)
+                        timeout.run()
+                    }
+                }
+            }
+            assertEquals("701 after two tries for $gone", 3, requests)
+            assertEquals(listOf("publish"), events.filter { it == "publish" })
+            assertEquals(complete.getValue(702), newestRow().second, 2f)
+            tearDown()
+            rows.clear()
+            setUp()
+        }
     }
 
     @Test

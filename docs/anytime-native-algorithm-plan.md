@@ -817,9 +817,11 @@ Implemented:
   three would settle on the same wrong level. Held values reach neither Room, the native mirror,
   the display, alerts nor sharing; the assumed records are never stored. No timeout releases one.
   They are computed again when a pull ends, and the newest is then published as live if its
-  successor is not due yet. While live readings are held, missing records are asked for up to 3
-  times per connection without progress, a pull stops after 5 unanswered requests, and the
-  loss-of-signal alarm keeps counting, also for a sensor that has had no reading yet.
+  successor is not due yet. Missing records are asked for before the check is used at all: a live
+  reading waits until a pull for them has ended. A pull moves on to the next gap after 2 requests
+  without a record, stops after 5 unanswered ones, and is started up to 3 times per connection
+  without progress. The loss-of-signal alarm keeps counting, also for a sensor that has had no
+  reading yet.
   In 60 simulated sessions per case, the first reading after a gap was up to 6 mg/dL off after 1 missing record, 44 after 3, 128 after 10 and 174 after 60. Of the
   values that pass the check, 99 % were within 1, 1, 2 and 6 mg/dL (worst 5, 11, 12 and 23). The first
   reading passed in 59, 46, 0 and 12 of the 60. If the gap is never filled, readings come back after

@@ -489,8 +489,12 @@ class AnytimeBleManager(
     @Volatile private var ct3HeldLiveId: Int = -1
     /** By a published reading, or else by the first one held back. */
     private var lossAlarmArmed = false
-    private var ct3MissingPullFrom: Int = -1
+    private var ct3MissingAtLastPull: Int = -1
     private var ct3MissingPulls: Int = 0
+    private var ct3PullFrom: Int = 0
+
+    /** Records that a pull on this connection asked for without getting them. */
+    private val ct3NotDelivered = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
     private var ct3HistoryTimeouts: Int = 0
 
     /**
@@ -1101,11 +1105,13 @@ class AnytimeBleManager(
         historyPullInFlightWasLegacySeries = false
         if (AnytimeAlgorithm.isCt3Family(familyEntry) && ++ct3HistoryTimeouts >= CT3_HISTORY_TIMEOUTS_TO_STOP) {
             Log.w(TAG, "No answer to $ct3HistoryTimeouts history requests in a row; stopping at id=$retryId ($historyBackfillReason)")
+            val asked = ct3PullFrom until historyStopBeforeId
             stopHistoryBackfill(rememberForReconnect = true)
-            redoProvisionalCt3History(newRecords = true)
+            redoProvisionalCt3History(asked)
             UiRefreshBus.requestStatusRefresh()
             return@Runnable
         }
+        if (ct3HistoryTimeouts > 0 && ct3HistoryTimeouts % 2 == 0) skipUndeliveredCt3Records()
         handler.postDelayed(historyBackfillRunnable, historyBatchDelayMs())
     }
 
@@ -1288,23 +1294,44 @@ class AnytimeBleManager(
         historyPullInFlight = false
         historyPullInFlightStartId = -1
         ct3HistoryTimeouts = 0
+        ct3PullFrom = startId
         handler.postDelayed(historyBackfillRunnable, 250L)
     }
 
     /**
-     * A live CT3 reading is held back and no pull is running or about to: ask for the records
-     * it needs. Repeated with each held reading, but only while that brings some of them.
+     * Records before a live CT3 reading are missing and no pull is running or about to: ask for
+     * them. Repeated with each reading held back, but only while that brings some of them.
      */
-    private fun pullMissingCt3Records(heldId: Int) {
+    private fun pullMissingCt3Records(liveId: Int) {
         if (historyBackfillActive || phase != Phase.STREAMING) return
-        val from = firstMissingRawHistoryIdThrough(heldId - 1) ?: return
-        if (from != ct3MissingPullFrom) {
-            ct3MissingPullFrom = from
+        val missing = missingRawHistoryIds(liveId - 1)
+        if (missing.isEmpty()) return
+        if (missing.size != ct3MissingAtLastPull) {
+            ct3MissingAtLastPull = missing.size
             ct3MissingPulls = 0
         }
         if (ct3MissingPulls >= CT3_MISSING_PULLS_TO_STOP) return
         ct3MissingPulls++
-        startHistoryBackfill("ct3-missing", fromId = from, stopBeforeId = heldId)
+        startHistoryBackfill("ct3-missing", fromId = missing.first(), stopBeforeId = liveId)
+    }
+
+    private fun missingRawHistoryIds(lastId: Int): List<Int> = synchronized(rawAlgorithmWindow) {
+        (0..lastId).filterNot(rawAlgorithmWindow::containsKey)
+    }
+
+    /**
+     * The sensor doesn't have the CT3 records it is being asked for. Moves the pull on to the next
+     * gap; false if there is none.
+     */
+    private fun skipUndeliveredCt3Records(): Boolean {
+        if (!AnytimeAlgorithm.isCt3Family(familyEntry)) return false
+        val nextKnown = synchronized(rawAlgorithmWindow) {
+            rawAlgorithmWindow.keys.filter { it > historyLastPulledId + 1 }.minOrNull()
+        }
+        if (nextKnown == null || nextKnown >= historyStopBeforeId) return false
+        historyLastPulledId = nextKnown
+        historyEmptyResponsesInARow = 0
+        return true
     }
 
     private fun reconnectBackfillStartId(): Int {
@@ -1676,7 +1703,7 @@ class AnytimeBleManager(
                 intervalMs = profile.readingIntervalMinutes * 60L * 1000L,
             )
         }
-        redoProvisionalCt3History(newRecords = true)
+        redoProvisionalCt3History(asked = ct3PullFrom until completedStopBeforeId)
 
         maybeStartPendingFreshOlderBackfill()
     }
@@ -2678,7 +2705,8 @@ class AnytimeBleManager(
 
     /** A new GATT session has proved nothing yet, including that it can carry data. */
     private fun beginGattSession() {
-        ct3MissingPullFrom = -1
+        ct3MissingAtLastPull = -1
+        ct3NotDelivered.clear()
         synchronized(sessionLock) {
             sessionDeliveredData = false
             sessionOutcomeRecorded = false
@@ -4273,7 +4301,7 @@ class AnytimeBleManager(
             }
             if (historyBackfillActive) {
                 historyEmptyResponsesInARow++
-                if (historyEmptyResponsesInARow >= HISTORY_EMPTY_RESPONSES_TO_STOP) {
+                if (historyEmptyResponsesInARow >= HISTORY_EMPTY_RESPONSES_TO_STOP && !skipUndeliveredCt3Records()) {
                     Log.i(TAG, "Backfill caught up at id=$lastGlucoseId after $historyEmptyResponsesInARow empty responses")
                     markHistoryCaughtUp((historyLastPulledId + 1).coerceAtLeast(0))
                     flushPendingHistoryRoomImports()
@@ -4358,6 +4386,10 @@ class AnytimeBleManager(
         val firstMissingId = if (ct3Qr == null) null else {
             firstMissingRawHistoryIdThrough(records.maxOf(AnytimeRawRecord::glucoseId))
         }
+        // The missing records make the value exact, so they are asked for before anything is
+        // assumed about them. How long that takes is limited; see pullMissingCt3Records.
+        val fetchingFirst = push && firstMissingId != null && phase == Phase.STREAMING &&
+            missingRawHistoryIds(anchorId).any { it !in ct3NotDelivered }
         for (rec in records) {
             // CT3 pulls the records between the last one and the live push in the same run: those are new.
             if (!push && shouldSkipBackfillLiveRace(rec.glucoseId) && (ct3Qr == null || rec.glucoseId in alreadyKnown)) {
@@ -4398,7 +4430,7 @@ class AnytimeBleManager(
             val computed = ct3Results[rec.glucoseId] ?: computeReading(rec, sampleMs, push)
             // If the port fails, the plain formula takes over. It can't tell whether missing records matter.
             val result = if (firstMissingId != null && rec.glucoseId > firstMissingId &&
-                computed.source != AnytimeAlgorithm.Source.NATIVE_PORT
+                (fetchingFirst || computed.source != AnytimeAlgorithm.Source.NATIVE_PORT)
             ) computed.copy(needsMissing = true) else computed
             val skipHistoryImport = shouldSkipStartupRoomImport(result, push = push, history = !push)
             val committed = commitReading(
@@ -4425,7 +4457,11 @@ class AnytimeBleManager(
         flushPendingHistoryRoomImports()
         // Also from here: once every record is known no pull may follow that would do it.
         if (push && !historyBackfillActive) redoProvisionalCt3History()
-        if (push && ct3HeldLiveId == anchorId && freshPullBefore == freshPostLiveBackfillStarted) pullMissingCt3Records(anchorId)
+        if (push && (fetchingFirst || ct3HeldLiveId == anchorId) && freshPullBefore == freshPostLiveBackfillStarted) {
+            pullMissingCt3Records(anchorId)
+            // Nothing is on its way, so what is known has to do.
+            if (fetchingFirst && !historyBackfillActive) redoProvisionalCt3History(asked = 0 until anchorId)
+        }
         persistAlgorithmState()
         armNoDataWatchdog()
         armPullFallback()
@@ -4527,15 +4563,19 @@ class AnytimeBleManager(
     /**
      * After joining or a gap, readings come in before the records they build on. Those that could
      * change are held back. Once every earlier record is known they are computed again, and with
-     * [newRecords] also the ones held back that some records were enough for. Each reading stays on
-     * the list until it is stored, so a pull that stopped early or a failed write is made up for later.
+     * [asked], the records a pull has just asked for, also the ones held back that some records were
+     * enough for. Each reading stays on the list until it is stored, so a pull that stopped early or
+     * a failed write is made up for later.
      */
-    private fun redoProvisionalCt3History(newRecords: Boolean = false) {
+    private fun redoProvisionalCt3History(asked: IntRange? = null) {
         val ct3Qr = qr?.takeIf { AnytimeAlgorithm.usesCt3Port(it, familyEntry) } ?: return
+        val missing = missingRawHistoryIds(lastGlucoseId)
+        if (asked != null) ct3NotDelivered += missing.filter { it in asked }
         val (pending, held) = synchronized(ct3ProvisionalHistory) { ct3ProvisionalHistory.toMap() to ct3HeldBack.toSet() }
         if (pending.isEmpty()) return
         val firstMissing = firstMissingRawHistoryIdThrough(pending.keys.max()) ?: Int.MAX_VALUE
-        val wanted = pending.filterKeys { it < firstMissing || (newRecords && it in held) }
+        val firstNotAsked = missing.firstOrNull { it !in ct3NotDelivered } ?: Int.MAX_VALUE
+        val wanted = pending.filterKeys { it < firstMissing || (asked != null && it in held && it < firstNotAsked) }
         if (wanted.isEmpty()) return
         val results = computeCt3History(ct3Qr, wanted.keys).filterValues { !it.needsMissing }
         // Still the current reading, unless its successor is due.
