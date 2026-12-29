@@ -3564,6 +3564,7 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="sensor_status_streaming_awaiting_data">Streaming (in attesa di dati)</string>
     <string name="ottai_status_needs_cloud_bind">Serve il collegamento cloud</string>
     <string name="anytime_status_fetching_history">Recupero cronologia %1$d/%2$d</string>
+    <string name="anytime_status_missing_records">Nessuna lettura: mancano dati precedenti del sensore</string>
     <string name="anytime_status_ending_cycle">Chiusura del ciclo</string>
     <string name="anytime_status_end_cycle_failed">Impossibile chiudere il ciclo</string>
     <string name="language_available_title">Lingue disponibili</string>
@@ -3680,6 +3681,17 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="anytime_setup_qr_invalid">Questo non è un codice QR di calibrazione Anytime valido. Svuota il campo per continuare senza codice QR oppure scansiona il codice QR di calibrazione del sensore.</string>
     <string name="anytime_setup_qr_wrong_label">Sembra un’etichetta del prodotto/UDI, non un codice QR di calibrazione. Svuota il campo per continuare senza codice QR oppure scansiona il codice QR di calibrazione del sensore.</string>
     <string name="anytime_setup_qr_accepted">Codice QR di calibrazione accettato · K=%1$s R=%2$s · %3$d g</string>
+    <string name="anytime_setup_qr_accepted_kr">Codice QR di calibrazione accettato · K=%1$s R=%2$s</string>
+    <string name="anytime_setup_qr_missing_title">Codice QR di calibrazione mancante</string>
+    <string name="anytime_setup_qr_missing_message">Senza il codice QR di calibrazione sulla confezione del sensore, l’app può solo fare una stima. I valori di glucosio possono essere molto più bassi o più alti del reale.</string>
+    <string name="anytime_setup_qr_missing_continue">Continua senza codice QR</string>
+    <string name="anytime_setup_qr_use_with">Usa con %1$s</string>
+    <string name="anytime_setup_qr_waiting">Questo codice non è ancora in uso. Il sensore apparirà qui quando verrà trovato. Se un’altra app è connessa al sensore, chiudila prima.</string>
+    <string name="anytime_setup_running_title">Indossa già questo sensore?</string>
+    <string name="anytime_setup_running_message">Se è già in funzione, lo lasci continuare: riavviarlo ripete il riscaldamento. Scelga «Nuovo sensore» solo se lo ha appena applicato.</string>
+    <string name="anytime_setup_running_keep">Lascia continuare</string>
+    <string name="anytime_setup_running_new">Nuovo sensore</string>
+    <string name="calibration_signal_too_low">Non calibrato: il segnale del sensore è troppo basso per la calibrazione.</string>
     <string name="heart_rate_chart_title">Frequenza cardiaca nel grafico</string>
     <string name="heart_rate_chart_desc">Frequenza cardiaca da Health Connect</string>
     <string name="heart_rate_chart_off">Disattivato</string>

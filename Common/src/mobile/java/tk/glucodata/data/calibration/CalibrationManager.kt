@@ -1815,6 +1815,11 @@ object CalibrationManager {
             isRawMode = isRawMode,
             sensorValueStock = sensorValueStock.takeIf { it.isFinite() && it > 0f } ?: 0f
         )
+        // A reading pinned at the sensor's floor has no level, so an offset from it would shift every later one.
+        if (!isRawMode && tk.glucodata.IntegratedStockBaseline.isAtFloor(resolvedSensorId, timestamp)) {
+            Log.w(TAG, "Rejected calibration: $resolvedSensorId was at its floor at $timestamp")
+            return false
+        }
         withContext(Dispatchers.IO) { dao.insert(entity) }
         deferGlucoseAlertsUntilNextReading()
         loadCalibrations()

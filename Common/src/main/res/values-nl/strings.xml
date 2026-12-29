@@ -3615,6 +3615,7 @@ Als je op OK drukt, wordt er een verbinding gemaakt op deze telefoon en wordt er
     <string name="sensor_status_streaming_awaiting_data">Streamen (wacht op gegevens)</string>
     <string name="ottai_status_needs_cloud_bind">Cloudkoppeling nodig</string>
     <string name="anytime_status_fetching_history">Geschiedenis ophalen %1$d/%2$d</string>
+    <string name="anytime_status_missing_records">Geen meting: eerdere sensorgegevens ontbreken</string>
     <string name="anytime_status_ending_cycle">Cyclus beëindigen</string>
     <string name="anytime_status_end_cycle_failed">Cyclus beëindigen mislukt</string>
     <string name="language_available_title">Beschikbare talen</string>
@@ -3731,6 +3732,17 @@ Als je op OK drukt, wordt er een verbinding gemaakt op deze telefoon en wordt er
     <string name="anytime_setup_qr_invalid">Dit is geen geldige Anytime-kalibratie-QR-code. Wis het veld om zonder QR-code door te gaan of scan de kalibratie-QR-code van de sensor.</string>
     <string name="anytime_setup_qr_wrong_label">Dit lijkt een product-/UDI-label te zijn, geen kalibratie-QR-code. Wis het veld om zonder QR-code door te gaan of scan de kalibratie-QR-code van de sensor.</string>
     <string name="anytime_setup_qr_accepted">Kalibratie-QR-code geaccepteerd · K=%1$s R=%2$s · %3$d d</string>
+    <string name="anytime_setup_qr_accepted_kr">Kalibratie-QR-code geaccepteerd · K=%1$s R=%2$s</string>
+    <string name="anytime_setup_qr_missing_title">Kalibratie-QR-code ontbreekt</string>
+    <string name="anytime_setup_qr_missing_message">Zonder de kalibratie-QR-code van de sensorverpakking kan de app alleen schatten. Glucosewaarden kunnen veel te laag of te hoog zijn.</string>
+    <string name="anytime_setup_qr_missing_continue">Doorgaan zonder QR-code</string>
+    <string name="anytime_setup_qr_use_with">Gebruiken met %1$s</string>
+    <string name="anytime_setup_qr_waiting">Deze code is nog niet in gebruik. Je sensor verschijnt hier zodra deze is gevonden. Als een andere app met de sensor is verbonden, sluit die app dan eerst.</string>
+    <string name="anytime_setup_running_title">Draagt u deze sensor al?</string>
+    <string name="anytime_setup_running_message">Als hij al actief is, laat hem dan doorlopen: opnieuw starten herhaalt de opwarmtijd. Kies ‘Nieuwe sensor’ alleen als u hem net hebt aangebracht.</string>
+    <string name="anytime_setup_running_keep">Laten doorlopen</string>
+    <string name="anytime_setup_running_new">Nieuwe sensor</string>
+    <string name="calibration_signal_too_low">Niet gekalibreerd: het sensorsignaal is te zwak om te kalibreren.</string>
     <string name="heart_rate_chart_title">Hartslag in grafiek</string>
     <string name="heart_rate_chart_desc">Hartslag uit Health Connect</string>
     <string name="heart_rate_chart_off">Uit</string>

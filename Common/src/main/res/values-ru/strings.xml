@@ -3704,6 +3704,7 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="sensor_status_streaming_awaiting_data">Поток (ожидание данных)</string>
     <string name="ottai_status_needs_cloud_bind">Нужна привязка в облаке</string>
     <string name="anytime_status_fetching_history">Загрузка истории %1$d/%2$d</string>
+    <string name="anytime_status_missing_records">Нет показания: не хватает более ранних данных датчика</string>
     <string name="anytime_status_ending_cycle">Завершение цикла</string>
     <string name="anytime_status_end_cycle_failed">Не удалось завершить цикл</string>
     <string name="language_available_title">Доступные языки</string>
@@ -3820,6 +3821,17 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="anytime_setup_qr_invalid">Это недействительный QR-код калибровки Anytime. Очистите поле, чтобы продолжить без QR-кода, или отсканируйте QR-код калибровки датчика.</string>
     <string name="anytime_setup_qr_wrong_label">Похоже, это этикетка изделия/UDI, а не QR-код калибровки. Очистите поле, чтобы продолжить без QR-кода, или отсканируйте QR-код калибровки датчика.</string>
     <string name="anytime_setup_qr_accepted">QR-код калибровки принят · K=%1$s R=%2$s · %3$d дн.</string>
+    <string name="anytime_setup_qr_accepted_kr">QR-код калибровки принят · K=%1$s R=%2$s</string>
+    <string name="anytime_setup_qr_missing_title">Нет QR-кода калибровки</string>
+    <string name="anytime_setup_qr_missing_message">Без QR-кода калибровки с упаковки датчика приложение может только предполагать. Показания глюкозы могут быть сильно занижены или завышены.</string>
+    <string name="anytime_setup_qr_missing_continue">Продолжить без QR-кода</string>
+    <string name="anytime_setup_qr_use_with">Использовать с %1$s</string>
+    <string name="anytime_setup_qr_waiting">Этот код ещё не используется. Датчик появится здесь, когда будет найден. Если к датчику подключено другое приложение, сначала закройте его.</string>
+    <string name="anytime_setup_running_title">Вы уже носите этот датчик?</string>
+    <string name="anytime_setup_running_message">Если он уже работает, оставьте его работать: повторный запуск снова начнёт прогрев. Выбирайте «Новый датчик», только если вы его только что установили.</string>
+    <string name="anytime_setup_running_keep">Оставить работать</string>
+    <string name="anytime_setup_running_new">Новый датчик</string>
+    <string name="calibration_signal_too_low">Калибровка не выполнена: сигнал датчика слишком слабый.</string>
     <string name="heart_rate_chart_title">Пульс на графике</string>
     <string name="heart_rate_chart_desc">Пульс из Health Connect</string>
     <string name="heart_rate_chart_off">Выкл.</string>

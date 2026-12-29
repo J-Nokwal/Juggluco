@@ -3946,6 +3946,7 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="sensor_status_streaming_awaiting_data">Streaming (awaiting data)</string>
     <string name="ottai_status_needs_cloud_bind">Needs cloud bind</string>
     <string name="anytime_status_fetching_history">Fetching history %1$d/%2$d</string>
+    <string name="anytime_status_missing_records">No reading: earlier sensor data is missing</string>
     <string name="anytime_status_ending_cycle">Ending cycle</string>
     <string name="anytime_status_end_cycle_failed">End cycle failed</string>
     <string name="language_available_title">Available languages</string>
@@ -4015,6 +4016,17 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="anytime_setup_qr_invalid">This is not a valid Anytime calibration QR code. Clear it to continue without a QR code, or scan the sensor calibration QR code.</string>
     <string name="anytime_setup_qr_wrong_label">This looks like a product/UDI label, not a calibration QR code. Clear it to continue without a QR code, or scan the sensor calibration QR code.</string>
     <string name="anytime_setup_qr_accepted">Calibration QR code accepted · K=%1$s R=%2$s · %3$d d</string>
+    <string name="anytime_setup_qr_accepted_kr">Calibration QR code accepted · K=%1$s R=%2$s</string>
+    <string name="anytime_setup_qr_missing_title">Calibration QR code missing</string>
+    <string name="anytime_setup_qr_missing_message">Without the calibration QR code from the sensor package, the app has to guess. Glucose readings can be far too low or too high.</string>
+    <string name="anytime_setup_qr_missing_continue">Continue without QR code</string>
+    <string name="anytime_setup_qr_use_with">Use with %1$s</string>
+    <string name="anytime_setup_qr_waiting">This code is not in use yet. Your sensor will appear here when it is found. If another app is connected to the sensor, close that app first.</string>
+    <string name="anytime_setup_running_title">Are you already wearing this sensor?</string>
+    <string name="anytime_setup_running_message">If it is already running, keep it running: starting it again repeats the warm-up. Choose New sensor only for one you have just put on.</string>
+    <string name="anytime_setup_running_keep">Keep it running</string>
+    <string name="anytime_setup_running_new">New sensor</string>
+    <string name="calibration_signal_too_low">Not calibrated: the sensor signal is too low to calibrate against.</string>
     <string name="heart_rate_chart_title">Heart rate on chart</string>
     <string name="heart_rate_chart_desc">Heart rate from Health Connect</string>
     <string name="heart_rate_chart_off">Off</string>

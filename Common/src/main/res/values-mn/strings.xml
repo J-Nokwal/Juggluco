@@ -3674,6 +3674,7 @@ OK дарснаар энэ утсан дээр холболт үүсч, өөр A
     <string name="sensor_status_streaming_awaiting_data">Дамжуулж байна (өгөгдөл хүлээж байна)</string>
     <string name="ottai_status_needs_cloud_bind">Үүлэн холболт шаардлагатай</string>
     <string name="anytime_status_fetching_history">Түүх татаж байна %1$d/%2$d</string>
+    <string name="anytime_status_missing_records">Заалт алга: мэдрэгчийн өмнөх өгөгдөл дутуу байна</string>
     <string name="anytime_status_ending_cycle">Мөчлөгийг дуусгаж байна</string>
     <string name="anytime_status_end_cycle_failed">Мөчлөгийг дуусгаж чадсангүй</string>
     <string name="language_available_title">Боломжит хэлүүд</string>
@@ -3790,6 +3791,17 @@ OK дарснаар энэ утсан дээр холболт үүсч, өөр A
     <string name="anytime_setup_qr_invalid">Энэ нь Anytime-ийн тохируулгын хүчинтэй QR код биш байна. QR кодгүй үргэлжлүүлэхийн тулд талбарыг цэвэрлэх эсвэл мэдрэгчийн тохируулгын QR кодыг уншуулна уу.</string>
     <string name="anytime_setup_qr_wrong_label">Энэ нь тохируулгын QR код биш, бүтээгдэхүүний/UDI шошго бололтой. QR кодгүй үргэлжлүүлэхийн тулд талбарыг цэвэрлэх эсвэл мэдрэгчийн тохируулгын QR кодыг уншуулна уу.</string>
     <string name="anytime_setup_qr_accepted">Тохируулгын QR кодыг хүлээн авлаа · K=%1$s R=%2$s · %3$d хоног</string>
+    <string name="anytime_setup_qr_accepted_kr">Тохируулгын QR кодыг хүлээн авлаа · K=%1$s R=%2$s</string>
+    <string name="anytime_setup_qr_missing_title">Тохируулгын QR код алга</string>
+    <string name="anytime_setup_qr_missing_message">Мэдрэгчийн савлагаа дээрх тохируулгын QR кодгүй бол апп зөвхөн таамаглана. Глюкозын заалт бодит хэмжээнээс хэт бага эсвэл хэт өндөр байж болно.</string>
+    <string name="anytime_setup_qr_missing_continue">QR кодгүй үргэлжлүүлэх</string>
+    <string name="anytime_setup_qr_use_with">%1$s-д ашиглах</string>
+    <string name="anytime_setup_qr_waiting">Энэ кодыг одоогоор ашиглаагүй байна. Мэдрэгч олдмогц энд харагдана. Хэрэв өөр апп мэдрэгчтэй холбогдсон бол эхлээд түүнийг хаана уу.</string>
+    <string name="anytime_setup_running_title">Та энэ мэдрэгчийг аль хэдийн зүүсэн үү?</string>
+    <string name="anytime_setup_running_message">Хэрэв ажиллаж байгаа бол үргэлжлүүлэн ажиллуулна уу: дахин эхлүүлбэл бэлтгэл хугацаа давтагдана. «Шинэ мэдрэгч»-ийг зөвхөн дөнгөж зүүсэн бол сонгоно уу.</string>
+    <string name="anytime_setup_running_keep">Үргэлжлүүлэх</string>
+    <string name="anytime_setup_running_new">Шинэ мэдрэгч</string>
+    <string name="calibration_signal_too_low">Тохируулаагүй: мэдрэгчийн дохио тохируулга хийхэд хэт сул байна.</string>
     <string name="heart_rate_chart_title">График дээрх зүрхний цохилт</string>
     <string name="heart_rate_chart_desc">Health Connect-ийн зүрхний цохилт</string>
     <string name="heart_rate_chart_off">Унтраах</string>
