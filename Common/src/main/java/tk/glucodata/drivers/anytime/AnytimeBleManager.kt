@@ -490,11 +490,13 @@ class AnytimeBleManager(
     @Volatile private var ct3HeldLiveId: Int = -1
     /** By a published reading, or else by the first one held back. */
     private var lossAlarmArmed = false
-    private var ct3MissingAtLastPull: Int = -1
+    private var ct3MissingAtLastPull: List<Int> = emptyList()
     private var ct3MissingPulls: Int = 0
-    private var ct3PullFrom: Int = 0
 
-    /** Records that a pull on this connection asked for without getting them. */
+    /** Records that a request sent on this connection covered. */
+    private val ct3Requested = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
+
+    /** Those of them that are still missing after the pull that asked for them has ended. */
     private val ct3NotDelivered = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
     private var ct3HistoryTimeouts: Int = 0
 
@@ -1048,7 +1050,11 @@ class AnytimeBleManager(
         historyPullInFlightCount = count
         historyPullInFlightWasLegacySeries = count > 1 && !isCt5()
         Log.d(TAG, "Backfill pull next id=$nextId count=$count")
-        if (!writeFrame(pullGlucoseFrame(nextId, count), anytimeBackfillWriteTag(count))) {
+        val sent = writeFrame(
+            pullGlucoseFrame(nextId, count), anytimeBackfillWriteTag(count),
+            onWritten = { if (AnytimeAlgorithm.isCt3Family(familyEntry)) ct3Requested.addAll(nextId until nextId + count) },
+        )
+        if (!sent) {
             clearHistoryPullTimeout()
             historyPullInFlight = false
             historyPullInFlightStartId = -1
@@ -1118,9 +1124,8 @@ class AnytimeBleManager(
         historyPullInFlightWasLegacySeries = false
         if (AnytimeAlgorithm.isCt3Family(familyEntry) && ++ct3HistoryTimeouts >= CT3_HISTORY_TIMEOUTS_TO_STOP) {
             Log.w(TAG, "No answer to $ct3HistoryTimeouts history requests in a row; stopping at id=$retryId ($historyBackfillReason)")
-            val asked = ct3PullFrom until historyStopBeforeId
             stopHistoryBackfill(rememberForReconnect = true)
-            redoProvisionalCt3History(asked)
+            redoProvisionalCt3History(pullEnded = true)
             UiRefreshBus.requestStatusRefresh()
             return@Runnable
         }
@@ -1307,7 +1312,6 @@ class AnytimeBleManager(
         historyPullInFlight = false
         historyPullInFlightStartId = -1
         ct3HistoryTimeouts = 0
-        ct3PullFrom = startId
         handler.postDelayed(historyBackfillRunnable, 250L)
     }
 
@@ -1319,14 +1323,23 @@ class AnytimeBleManager(
         if (historyBackfillActive || phase != Phase.STREAMING) return
         val missing = missingRawHistoryIds(liveId - 1)
         if (missing.isEmpty()) return
-        if (missing.size != ct3MissingAtLastPull) {
-            ct3MissingAtLastPull = missing.size
+        if (missing != ct3MissingAtLastPull) {
+            ct3MissingAtLastPull = missing
             ct3MissingPulls = 0
         }
         if (ct3MissingPulls >= CT3_MISSING_PULLS_TO_STOP) return
         ct3MissingPulls++
-        startHistoryBackfill("ct3-missing", fromId = missing.first(), stopBeforeId = liveId)
+        startHistoryBackfill("ct3-missing", fromId = ct3PullStart(missing), stopBeforeId = liveId)
     }
+
+    /**
+     * The first gap that was not asked for yet, or else the first record that was not, such as the
+     * rest of a long gap. The ones before it had their turn; the sensor may not have them.
+     */
+    private fun ct3PullStart(missing: List<Int>): Int =
+        missing.filterIndexed { i, id -> i == 0 || missing[i - 1] != id - 1 }.firstOrNull { it !in ct3Requested }
+            ?: missing.firstOrNull { it !in ct3Requested }
+            ?: missing.first()
 
     private fun missingRawHistoryIds(lastId: Int): List<Int> = synchronized(rawAlgorithmWindow) {
         (0..lastId).filterNot(rawAlgorithmWindow::containsKey)
@@ -1716,7 +1729,7 @@ class AnytimeBleManager(
                 intervalMs = profile.readingIntervalMinutes * 60L * 1000L,
             )
         }
-        redoProvisionalCt3History(asked = ct3PullFrom until completedStopBeforeId)
+        redoProvisionalCt3History(pullEnded = true)
 
         maybeStartPendingFreshOlderBackfill()
     }
@@ -2718,7 +2731,8 @@ class AnytimeBleManager(
 
     /** A new GATT session has proved nothing yet, including that it can carry data. */
     private fun beginGattSession() {
-        ct3MissingAtLastPull = -1
+        ct3MissingAtLastPull = emptyList()
+        ct3Requested.clear()
         ct3NotDelivered.clear()
         synchronized(sessionLock) {
             sessionDeliveredData = false
@@ -4472,8 +4486,6 @@ class AnytimeBleManager(
         if (push && !historyBackfillActive) redoProvisionalCt3History()
         if (push && (fetchingFirst || ct3HeldLiveId == anchorId) && freshPullBefore == freshPostLiveBackfillStarted) {
             pullMissingCt3Records(anchorId)
-            // Nothing is on its way, so what is known has to do.
-            if (fetchingFirst && !historyBackfillActive) redoProvisionalCt3History(asked = 0 until anchorId)
         }
         persistAlgorithmState()
         armNoDataWatchdog()
@@ -4575,20 +4587,20 @@ class AnytimeBleManager(
 
     /**
      * After joining or a gap, readings come in before the records they build on. Those that could
-     * change are held back. Once every earlier record is known they are computed again, and with
-     * [asked], the records a pull has just asked for, also the ones held back that some records were
-     * enough for. Each reading stays on the list until it is stored, so a pull that stopped early or
-     * a failed write is made up for later.
+     * change are held back. Once every earlier record is known they are computed again, and when a
+     * pull has just ended also the ones held back that some records were enough for, if every record
+     * still missing before them was requested. Each reading stays on the list until it is stored, so
+     * a pull that stopped early or a failed write is made up for later.
      */
-    private fun redoProvisionalCt3History(asked: IntRange? = null) {
+    private fun redoProvisionalCt3History(pullEnded: Boolean = false) {
         val ct3Qr = qr?.takeIf { AnytimeAlgorithm.usesCt3Port(it, familyEntry) } ?: return
         val missing = missingRawHistoryIds(lastGlucoseId)
-        if (asked != null) ct3NotDelivered += missing.filter { it in asked }
+        if (pullEnded) ct3NotDelivered += missing.filter { it in ct3Requested }
         val (pending, held) = synchronized(ct3ProvisionalHistory) { ct3ProvisionalHistory.toMap() to ct3HeldBack.toSet() }
         if (pending.isEmpty()) return
         val firstMissing = firstMissingRawHistoryIdThrough(pending.keys.max()) ?: Int.MAX_VALUE
         val firstNotAsked = missing.firstOrNull { it !in ct3NotDelivered } ?: Int.MAX_VALUE
-        val wanted = pending.filterKeys { it < firstMissing || (asked != null && it in held && it < firstNotAsked) }
+        val wanted = pending.filterKeys { it < firstMissing || (pullEnded && it in held && it < firstNotAsked) }
         if (wanted.isEmpty()) return
         val results = computeCt3History(ct3Qr, wanted.keys)
             .filter { (id, result) -> wanted[id]?.let { !needsMissingRecords(result, it) } ?: false }

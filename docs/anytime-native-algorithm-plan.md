@@ -813,8 +813,13 @@ Implemented:
   approved holding back unreliable readings after joining and after gaps; the check below is
   still to be approved). Missing records are asked for first, and a live reading waits until a pull
   for them has ended. A pull moves on to the next gap after 2 requests without a record, stops after
-  5 unanswered ones, and is started up to 3 times per connection without progress. Once the
-  records are in, everything is computed again exactly.
+  5 unanswered ones, and is started up to 3 times per connection without progress. Each one starts
+  at a gap that was not asked for yet, then at the rest of a long one, then at the oldest record.
+  Once the records are in, everything is computed again exactly.
+  Only records that a sent request covered count as asked for, and nothing is assumed about the
+  others. A request covers up to 15, so within these limits a gap of more than about 60 that stays
+  empty is never asked for completely: readings after it are held until the next connection or
+  until records of it arrive.
   If they never arrive, what they held can't be guessed: a dip in the gap may leave no trace in the
   records around it. So 14 more states get extreme gaps (40 or 400 mg/dL throughout, at the start,
   at the end, or changing over). A value is used once all of them agree within 5 mg/dL or 5 % and
@@ -829,8 +834,8 @@ Implemented:
   loss-of-signal alarm keeps counting, also for a sensor that has had no reading yet, and held
   readings do not restart one that is overdue. A watch has no Room, so there the readings
   that become reliable later go straight into native storage.
-  Cost if a gap is never filled (60 simulated sessions per gap, 301 readings each, limits 55, 70, 180
-  and 250): after 8 missing records the first reading comes back after a median of 18 records (54
+  Cost if a gap is never filled but was asked for completely (60 simulated sessions per gap, 301
+  readings each, limits 55, 70, 180 and 250): after 8 missing records the first reading comes back after a median of 18 records (54
   min), and of 111 lows 76 were shown on time, 29 late and 6 never. After 20 missing it is 32
   records, and 31, 40 and 32 of 103; after 60 it is 37 records, and 9, 47 and 57 of 113. No low
   was shown as a normal value there. In 64,800 random gaps, 18 of 3.5 million released
