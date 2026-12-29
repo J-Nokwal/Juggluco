@@ -451,6 +451,9 @@ fun ExpressiveSettingsScreen(
     }
 
     val settingsListState = rememberLazyListState()
+    val readiness = rememberSettingsReadiness()
+    val readinessSubtitle = readiness?.subtitle() ?: stringResource(R.string.cgm_readiness_settings_desc)
+    val openReadiness = { navController.navigate("settings/cgm-readiness") }
     val settingsCacheWindow = remember {
         LazyLayoutCacheWindow(aheadFraction = 1f, behindFraction = 1f)
     }
@@ -496,6 +499,7 @@ fun ExpressiveSettingsScreen(
                     themeLabel = themeLabel,
                     languageLabel = currentLangName,
                     alertsSubtitle = alertsSubtitle,
+                    readinessSubtitle = readinessSubtitle,
                     floatingAllowed = floatingOverlayAllowed,
                     lockScreenEnabled = aodServiceEnabled,
                     onTheme = { showThemeDialog = true },
@@ -521,6 +525,8 @@ fun ExpressiveSettingsScreen(
             }
             return@LazyColumn
         }
+
+        readinessShortcut(readiness, onOpen = openReadiness)
 
         // === GENERAL === (no label)
         item(key = "general_theme", contentType = "settings_row") {
@@ -992,12 +998,12 @@ fun ExpressiveSettingsScreen(
         item(key = "advanced_cgm_readiness", contentType = "settings_row") {
             SettingsItem(
                 title = stringResource(R.string.cgm_readiness_title),
-                subtitle = stringResource(R.string.cgm_readiness_settings_desc),
+                subtitle = readinessSubtitle,
                 icon = Symbols.SecurityFilled,
                 iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
                 position = CardPosition.MIDDLE,
                 modifier = rowGapModifier,
-                onClick = { navController.navigate("settings/cgm-readiness") }
+                onClick = openReadiness
             )
         }
         item(key = "advanced_sensor_connection", contentType = "settings_row") {

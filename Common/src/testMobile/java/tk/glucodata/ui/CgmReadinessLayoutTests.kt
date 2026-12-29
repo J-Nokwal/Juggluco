@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -27,6 +28,10 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.compose.rememberNavController
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -47,6 +52,8 @@ import tk.glucodata.MainActivity.NearbyPrompt
 import tk.glucodata.R
 import tk.glucodata.drivers.libre3.Libre3ReviewApplication
 import tk.glucodata.drivers.libre3.Libre3ReviewNatives
+import tk.glucodata.ui.components.SettingsItem
+import tk.glucodata.ui.symbols.Symbols
 
 @RunWith(RobolectricTestRunner::class)
 @Config(
@@ -71,6 +78,70 @@ class CgmReadinessLayoutTests {
         shadowOf(app.getSystemService(NotificationManager::class.java)!!).setNotificationPolicyAccessGranted(true)
         ShadowAlarmManager.setCanScheduleExactAlarms(true)
         ShadowSettings.setCanDrawOverlays(true)
+    }
+
+    @Test
+    fun settingsPromotesTheTopIssueAndRefreshesTheSubtitleOnReturn() {
+        val owner = object : LifecycleOwner {
+            override val lifecycle = LifecycleRegistry.createUnsafe(this)
+        }
+        val data = shadowOf(app.getSystemService(ConnectivityManager::class.java)!!)
+        data.setRestrictBackgroundStatus(ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED)
+        ShadowSettings.setCanDrawOverlays(false)
+        var opens = 0
+        show(ThemeMode.DARK, width = 448) {
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+                val summary = rememberSettingsReadiness()
+                val subtitle = summary?.subtitle()
+                LazyColumn {
+                    item { SettingsSearchField("", {}, Modifier.padding(bottom = 16.dp)) }
+                    readinessShortcut(summary) { opens++ }
+                    item {
+                        SettingsItem(
+                            title = app.getString(R.string.theme_title),
+                            subtitle = app.getString(R.string.theme_system),
+                            icon = Symbols.DarkModeFilled,
+                            iconTint = MaterialTheme.colorScheme.secondary,
+                            onClick = {},
+                        )
+                    }
+                    item {
+                        SettingsItem(
+                            title = app.getString(R.string.cgm_readiness_title),
+                            subtitle = subtitle,
+                            icon = Symbols.SecurityFilled,
+                            iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 24.dp),
+                            onClick = { opens++ },
+                        )
+                    }
+                }
+            }
+        }
+        fun resumeWith(expected: String) {
+            compose.runOnIdle { owner.lifecycle.currentState = Lifecycle.State.RESUMED }
+            compose.waitUntil(5_000) { compose.onAllNodesWithText(expected).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText(expected).assertIsDisplayed()
+        }
+        resumeWith("Critical · Notifications are off")
+        capture("settings-critical")
+        text(R.string.cgm_readiness_notifications_off).assertHasClickAction().performClick()
+        compose.runOnIdle {
+            assertEquals(1, opens)
+            owner.lifecycle.currentState = Lifecycle.State.STARTED
+            shadowOf(app).grantPermissions(permission.POST_NOTIFICATIONS)
+        }
+        resumeWith("Recommended · Background data")
+        capture("settings-recommended")
+        text(R.string.cgm_readiness_notifications_off).assertDoesNotExist()
+        text(R.string.cgm_readiness_data_saver_title).assertDoesNotExist()
+        compose.runOnIdle {
+            owner.lifecycle.currentState = Lifecycle.State.STARTED
+            data.setRestrictBackgroundStatus(ConnectivityManager.RESTRICT_BACKGROUND_STATUS_DISABLED)
+        }
+        resumeWith("Ready")
+        capture("settings-ready")
+        text(R.string.cgm_readiness_overlay_title).assertDoesNotExist()
     }
 
     @Test

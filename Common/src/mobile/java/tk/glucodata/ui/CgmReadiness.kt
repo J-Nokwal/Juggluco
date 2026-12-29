@@ -61,6 +61,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -90,7 +91,10 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavController
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import tk.glucodata.BluetoothScanPermissions
 import tk.glucodata.Natives
 import tk.glucodata.R
@@ -106,6 +110,7 @@ import tk.glucodata.ui.components.AppTopBar
 import tk.glucodata.ui.components.DeviceCardDefaults
 import tk.glucodata.ui.components.IconButtonTooltip
 import tk.glucodata.ui.components.IconSectionHeader
+import tk.glucodata.ui.components.SettingsItem
 import tk.glucodata.ui.components.scrollsUnderTopBar
 import tk.glucodata.ui.symbols.Symbols
 import tk.glucodata.ui.util.readableOn
@@ -116,7 +121,7 @@ private const val DISMISS_SENSORS = "dismiss_sensors_signature"
 private const val DISMISS_DASHBOARD = "dismiss_dashboard_signature"
 private const val DISMISS_SETUP = "dismiss_setup_signature"
 
-private enum class CgmReadinessStatus {
+internal enum class CgmReadinessStatus {
     Critical,
     Warning,
     Advisory,
@@ -159,6 +164,46 @@ private data class CgmReadinessSnapshot(
     val criticalItems: List<CgmReadinessItem> = attentionItems.filter { it.status == CgmReadinessStatus.Critical }
     val signature: String = attentionItems.joinToString("|") { "${it.id}:${it.status.name}" }
     val criticalSignature: String = criticalItems.joinToString("|") { "${it.id}:${it.status.name}" }
+}
+
+internal data class SettingsReadiness(val status: CgmReadinessStatus, val issueTitleRes: Int?) {
+    @Composable
+    fun subtitle(): String {
+        val label = stringResource(status.labelRes())
+        return if (issueTitleRes == null) label else "$label · ${stringResource(issueTitleRes)}"
+    }
+}
+
+@Composable
+internal fun rememberSettingsReadiness(): SettingsReadiness? {
+    val context = LocalContext.current.applicationContext
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val summary by produceState<SettingsReadiness?>(null, context, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            value = withContext(Dispatchers.IO) {
+                val issue = buildCgmReadinessSnapshot(context).attentionItems.minByOrNull { it.status }
+                SettingsReadiness(issue?.status ?: CgmReadinessStatus.Ready, issue?.titleRes)
+            }
+        }
+    }
+    return summary
+}
+
+// Keep System check in Advanced. Only active problems get an extra route below Search.
+internal fun LazyListScope.readinessShortcut(summary: SettingsReadiness?, onOpen: () -> Unit) {
+    val title = summary?.issueTitleRes ?: return
+    val status = summary.status
+    if (status != CgmReadinessStatus.Critical && status != CgmReadinessStatus.Warning) return
+    item(key = "readiness_shortcut", contentType = "settings_row") {
+        SettingsItem(
+            title = stringResource(title),
+            subtitle = "${stringResource(R.string.cgm_readiness_title)} · ${stringResource(status.labelRes())}",
+            icon = status.symbol(),
+            iconTint = status.statusColor().semanticReadableOn(MaterialTheme.colorScheme.surfaceContainerHigh),
+            modifier = checkMotion().padding(bottom = 16.dp),
+            onClick = onOpen,
+        )
+    }
 }
 
 private fun android.content.SharedPreferences.Editor.dismissReadinessEverywhere(
