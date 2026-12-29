@@ -3849,4 +3849,13 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="health_connect_import_resting_heart_rate_desc">Afficher les marqueurs de pouls au repos et de tension</string>
     <string name="health_connect_resting_heart_rate_permission_needed">Autorisez la fréquence au repos dans Santé Connect</string>
     <string name="resting_heart_rate_tooltip_value">Repos %1$d bpm</string>
+
+    <string name="wear_alarms_independent_title">Son et vibration distincts</string>
+    <string name="wear_alarms_independent_off_desc">La montre utilise le son et la vibration des alarmes du téléphone</string>
+    <string name="wear_alarms_independent_on_desc">Les seuils et conditions d\'alerte restent synchronisés avec le téléphone</string>
+    <string name="wear_alarms_following_phone">Identique au téléphone</string>
+    <string name="wear_alarms_all_title">Toutes les alarmes de la montre</string>
+    <string name="wear_alarms_all_enabled">Activé pour toutes les alarmes</string>
+    <string name="wear_alarms_some_enabled">%1$d sur %2$d alarmes</string>
+    <string name="wear_alarms_phone_settings_desc">Seuils, horaires et alertes activées</string>
 </resources>

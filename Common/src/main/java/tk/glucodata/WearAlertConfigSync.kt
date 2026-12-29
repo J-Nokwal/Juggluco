@@ -7,6 +7,7 @@ import tk.glucodata.alerts.AlertDeliveryMode
 import tk.glucodata.alerts.AlertNotificationDismissAction
 import tk.glucodata.alerts.AlertRepository
 import tk.glucodata.alerts.AlertType
+import tk.glucodata.alerts.WearAlertDeliveryPreferences
 import tk.glucodata.alerts.sanitizeAlertDurationSeconds
 import tk.glucodata.alerts.sanitizeExpiryWarningMinutes
 import tk.glucodata.alerts.sanitizeSoundDelaySeconds
@@ -83,7 +84,10 @@ object WearAlertConfigSync {
     fun currentSnapshot(): Snapshot {
         val isMmol = runCatching { Applic.unit == 1 }.getOrDefault(false)
         val configs = AlertType.settingsEntries.mapNotNull { type ->
-            runCatching { AlertRepository.loadConfig(type) }.getOrNull()
+            runCatching {
+                val config = AlertRepository.loadConfig(type)
+                if (Applic.isWearable) config else WearAlertDeliveryPreferences.resolveForWatch(config)
+            }.getOrNull()
         }
         return Snapshot(
             sourceIsMmol = isMmol,

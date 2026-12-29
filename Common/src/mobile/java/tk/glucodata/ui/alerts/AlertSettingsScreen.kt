@@ -2104,7 +2104,7 @@ internal fun RetrySettings(
 // ---- Helper functions ----
 
 /** Glucose alerts wear their range colour; the rest take theme roles (system = secondary). */
-private fun getAlertIconAndColor(type: AlertType, isDark: Boolean, scheme: ColorScheme): Pair<ImageVector, Color> {
+internal fun getAlertIconAndColor(type: AlertType, isDark: Boolean, scheme: ColorScheme): Pair<ImageVector, Color> {
     return when (type) {
         AlertType.VERY_LOW -> Symbols.WarningFilled to Color(GlucoseRangeColors.veryLow(isDark))
         AlertType.LOW -> Symbols.ArrowDownwardFilled to Color(GlucoseRangeColors.low(isDark))
@@ -2123,7 +2123,7 @@ private fun getAlertIconAndColor(type: AlertType, isDark: Boolean, scheme: Color
     }
 }
 
-private fun formatThreshold(value: Float, isMmol: Boolean): String {
+internal fun formatThreshold(value: Float, isMmol: Boolean): String {
     return if (isMmol) {
         String.format("%.1f", value)
     } else {

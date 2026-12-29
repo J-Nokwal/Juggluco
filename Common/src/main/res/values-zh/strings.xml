@@ -4004,4 +4004,13 @@
     <string name="health_connect_import_resting_heart_rate_desc">显示静息心率标记和血压脉搏</string>
     <string name="health_connect_resting_heart_rate_permission_needed">请在 Health Connect 中允许读取静息心率</string>
     <string name="resting_heart_rate_tooltip_value">静息 %1$d bpm</string>
+
+    <string name="wear_alarms_independent_title">独立声音与振动</string>
+    <string name="wear_alarms_independent_off_desc">手表使用手机的警报声音和振动</string>
+    <string name="wear_alarms_independent_on_desc">阈值和警报条件仍与手机保持同步</string>
+    <string name="wear_alarms_following_phone">跟随手机</string>
+    <string name="wear_alarms_all_title">所有手表警报</string>
+    <string name="wear_alarms_all_enabled">已为所有警报开启</string>
+    <string name="wear_alarms_some_enabled">%1$d / %2$d 项警报</string>
+    <string name="wear_alarms_phone_settings_desc">阈值、时段和已启用的警报</string>
 </resources>

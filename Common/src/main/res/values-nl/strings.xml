@@ -3884,4 +3884,13 @@ Als je op OK drukt, wordt er een verbinding gemaakt op deze telefoon en wordt er
     <string name="health_connect_import_resting_heart_rate_desc">Toon rusthartslagmarkeringen en bloeddrukpols</string>
     <string name="health_connect_resting_heart_rate_permission_needed">Sta toegang tot rusthartslag toe in Health Connect</string>
     <string name="resting_heart_rate_tooltip_value">Rust %1$d bpm</string>
+
+    <string name="wear_alarms_independent_title">Apart geluid en trillen</string>
+    <string name="wear_alarms_independent_off_desc">Horloge gebruikt alarmgeluid en trillen van de telefoon</string>
+    <string name="wear_alarms_independent_on_desc">Drempels en alarmvoorwaarden blijven gesynchroniseerd met de telefoon</string>
+    <string name="wear_alarms_following_phone">Zoals telefoon</string>
+    <string name="wear_alarms_all_title">Alle horloge-alarmen</string>
+    <string name="wear_alarms_all_enabled">Aan voor alle alarmen</string>
+    <string name="wear_alarms_some_enabled">%1$d van %2$d alarmen</string>
+    <string name="wear_alarms_phone_settings_desc">Drempels, schema\'s en ingeschakelde alarmen</string>
 </resources>

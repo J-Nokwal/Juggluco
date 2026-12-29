@@ -4110,4 +4110,13 @@ Al tocar OK se generará una conexión en este teléfono y se mostrará un códi
     <string name="health_connect_import_resting_heart_rate_desc">Mostrar marcadores de pulso en reposo y pulso de presión arterial</string>
     <string name="health_connect_resting_heart_rate_permission_needed">Permite el acceso a frecuencia en reposo en Health Connect</string>
     <string name="resting_heart_rate_tooltip_value">En reposo %1$d lpm</string>
+
+    <string name="wear_alarms_independent_title">Sonido y vibración independientes</string>
+    <string name="wear_alarms_independent_off_desc">El reloj usa el sonido y la vibración de las alarmas del teléfono</string>
+    <string name="wear_alarms_independent_on_desc">Los umbrales y condiciones de alerta siguen sincronizados con el teléfono</string>
+    <string name="wear_alarms_following_phone">Igual que el teléfono</string>
+    <string name="wear_alarms_all_title">Todas las alarmas del reloj</string>
+    <string name="wear_alarms_all_enabled">Activado para todas las alarmas</string>
+    <string name="wear_alarms_some_enabled">%1$d de %2$d alarmas</string>
+    <string name="wear_alarms_phone_settings_desc">Umbrales, horarios y alertas activadas</string>
 </resources>

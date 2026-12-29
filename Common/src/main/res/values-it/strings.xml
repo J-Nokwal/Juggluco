@@ -3833,4 +3833,13 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="health_connect_import_resting_heart_rate_desc">Mostra i marcatori della frequenza a riposo e il polso della pressione</string>
     <string name="health_connect_resting_heart_rate_permission_needed">Consenti la frequenza a riposo in Connessione Salute</string>
     <string name="resting_heart_rate_tooltip_value">A riposo %1$d bpm</string>
+
+    <string name="wear_alarms_independent_title">Suono e vibrazione separati</string>
+    <string name="wear_alarms_independent_off_desc">L\'orologio usa il suono e la vibrazione degli allarmi del telefono</string>
+    <string name="wear_alarms_independent_on_desc">Soglie e condizioni di avviso restano sincronizzate con il telefono</string>
+    <string name="wear_alarms_following_phone">Come il telefono</string>
+    <string name="wear_alarms_all_title">Tutti gli allarmi dell\'orologio</string>
+    <string name="wear_alarms_all_enabled">Attivo per tutti gli allarmi</string>
+    <string name="wear_alarms_some_enabled">%1$d di %2$d allarmi</string>
+    <string name="wear_alarms_phone_settings_desc">Soglie, orari e avvisi attivati</string>
 </resources>

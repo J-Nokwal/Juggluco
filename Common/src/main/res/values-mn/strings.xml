@@ -3943,4 +3943,13 @@ OK дарснаар энэ утсан дээр холболт үүсч, өөр A
     <string name="health_connect_import_resting_heart_rate_desc">Амрах үеийн пульсийн тэмдэг ба даралтын пульс харуулах</string>
     <string name="health_connect_resting_heart_rate_permission_needed">Health Connect-д амрах үеийн пульсийн хандалтыг зөвшөөрнө үү</string>
     <string name="resting_heart_rate_tooltip_value">Амрах %1$d уд/мин</string>
+
+    <string name="wear_alarms_independent_title">Тусдаа дуу ба чичиргээ</string>
+    <string name="wear_alarms_independent_off_desc">Цаг нь утасны дохиоллын дуу болон чичиргээг ашиглана</string>
+    <string name="wear_alarms_independent_on_desc">Босго болон дохиоллын нөхцөл утастай синклэгдсэн хэвээр байна</string>
+    <string name="wear_alarms_following_phone">Утастай ижил</string>
+    <string name="wear_alarms_all_title">Цагийн бүх дохиолол</string>
+    <string name="wear_alarms_all_enabled">Бүх дохиололд асаалттай</string>
+    <string name="wear_alarms_some_enabled">%2$d дохиоллоос %1$d</string>
+    <string name="wear_alarms_phone_settings_desc">Босго, цагийн хуваарь ба идэвхжүүлсэн дохиоллууд</string>
 </resources>

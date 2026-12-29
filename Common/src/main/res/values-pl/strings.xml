@@ -3903,4 +3903,13 @@
     <string name="health_connect_import_resting_heart_rate_desc">Pokazuj znaczniki tętna spoczynkowego i tętno z ciśnieniomierza</string>
     <string name="health_connect_resting_heart_rate_permission_needed">Zezwól na dostęp do tętna spoczynkowego w Health Connect</string>
     <string name="resting_heart_rate_tooltip_value">Spoczynkowe %1$d bpm</string>
+
+    <string name="wear_alarms_independent_title">Osobny dźwięk i wibracje</string>
+    <string name="wear_alarms_independent_off_desc">Zegarek używa dźwięku i wibracji alarmów telefonu</string>
+    <string name="wear_alarms_independent_on_desc">Progi i warunki alarmów pozostają zsynchronizowane z telefonem</string>
+    <string name="wear_alarms_following_phone">Jak w telefonie</string>
+    <string name="wear_alarms_all_title">Wszystkie alarmy zegarka</string>
+    <string name="wear_alarms_all_enabled">Włączone dla wszystkich alarmów</string>
+    <string name="wear_alarms_some_enabled">%1$d z %2$d alarmów</string>
+    <string name="wear_alarms_phone_settings_desc">Progi, harmonogramy i włączone alarmy</string>
 </resources>

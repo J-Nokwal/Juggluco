@@ -3911,4 +3911,13 @@ Az OK megnyomása létrehoz egy kapcsolatot ezen a telefonon, és megjelenít eg
     <string name="health_connect_import_resting_heart_rate_desc">Nyugalmi pulzusjelzők és vérnyomás-pulzus megjelenítése</string>
     <string name="health_connect_resting_heart_rate_permission_needed">Engedélyezze a nyugalmi pulzus elérését a Health Connectben</string>
     <string name="resting_heart_rate_tooltip_value">Nyugalmi %1$d bpm</string>
+
+    <string name="wear_alarms_independent_title">Külön hang és rezgés</string>
+    <string name="wear_alarms_independent_off_desc">Az óra a telefon riasztási hangját és rezgését használja</string>
+    <string name="wear_alarms_independent_on_desc">A határértékek és riasztási feltételek továbbra is szinkronban maradnak a telefonnal</string>
+    <string name="wear_alarms_following_phone">Telefon követése</string>
+    <string name="wear_alarms_all_title">Összes órariasztás</string>
+    <string name="wear_alarms_all_enabled">Minden riasztásnál be</string>
+    <string name="wear_alarms_some_enabled">%1$d / %2$d riasztás</string>
+    <string name="wear_alarms_phone_settings_desc">Határértékek, ütemezések és engedélyezett riasztások</string>
 </resources>

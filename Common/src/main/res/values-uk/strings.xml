@@ -3939,4 +3939,13 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="health_connect_import_resting_heart_rate_desc">Показувати маркери пульсу в спокої та пульс із тонометра</string>
     <string name="health_connect_resting_heart_rate_permission_needed">Дозвольте доступ до пульсу в спокої в Health Connect</string>
     <string name="resting_heart_rate_tooltip_value">У спокої %1$d уд/хв</string>
+
+    <string name="wear_alarms_independent_title">Окремі звук і вібрація</string>
+    <string name="wear_alarms_independent_off_desc">Годинник використовує звук і вібрацію тривог телефона</string>
+    <string name="wear_alarms_independent_on_desc">Пороги й умови тривог залишаються синхронізованими з телефоном</string>
+    <string name="wear_alarms_following_phone">Як на телефоні</string>
+    <string name="wear_alarms_all_title">Усі тривоги годинника</string>
+    <string name="wear_alarms_all_enabled">Увімкнено для всіх тривог</string>
+    <string name="wear_alarms_some_enabled">%1$d з %2$d тривог</string>
+    <string name="wear_alarms_phone_settings_desc">Пороги, розклади та ввімкнені тривоги</string>
 </resources>

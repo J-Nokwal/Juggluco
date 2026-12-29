@@ -3973,4 +3973,13 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="health_connect_import_resting_heart_rate_desc">Показывать маркеры пульса в покое и пульс с тонометра</string>
     <string name="health_connect_resting_heart_rate_permission_needed">Разрешите доступ к пульсу в покое в Health Connect</string>
     <string name="resting_heart_rate_tooltip_value">В покое %1$d уд/мин</string>
+
+    <string name="wear_alarms_independent_title">Отдельные звук и вибрация</string>
+    <string name="wear_alarms_independent_off_desc">Часы используют звук и вибрацию тревог телефона</string>
+    <string name="wear_alarms_independent_on_desc">Пороги и условия тревог остаются синхронизированными с телефоном</string>
+    <string name="wear_alarms_following_phone">Как на телефоне</string>
+    <string name="wear_alarms_all_title">Все тревоги на часах</string>
+    <string name="wear_alarms_all_enabled">Включено для всех тревог</string>
+    <string name="wear_alarms_some_enabled">%1$d из %2$d тревог</string>
+    <string name="wear_alarms_phone_settings_desc">Пороги, расписание и включённые тревоги</string>
 </resources>

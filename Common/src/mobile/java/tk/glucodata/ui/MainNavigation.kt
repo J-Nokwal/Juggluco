@@ -1382,6 +1382,7 @@ private fun NavGraphBuilder.appDestinations(
     // Keep legacy route for backward compatibility.
     gatedComposable("settings/weartransport") { WatchSettingsScreen(navController) }
     gatedComposable("settings/watch/wearos-config") { WearOsConfigScreen(navController) }
+    gatedComposable("settings/watch/wearos-alerts") { tk.glucodata.ui.alerts.WatchAlarmsScreen(navController) }
     gatedComposable("settings/watch/garmin-status") { GarminStatusScreen(navController) }
     gatedComposable("settings/webserver") { WebServerSettingsScreen(navController) }
     gatedComposable("settings/notification-display") {
