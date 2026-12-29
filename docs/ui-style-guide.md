@@ -198,8 +198,9 @@ status with a word such as Critical or Ready so the result is clear without colo
   `searchAnchor` when settings search targets the group.
 - Use the default primary colour for categories and a readable semantic colour for
   statuses. In System check, the heading, row icons and containers carry status.
-  Keep the Material 3 `SegmentedListItem` title at its regular weight and use
-  `onSurface` with a contrast check against the container.
+  Reserve `bodyLargeEmphasized` and `onErrorContainer` for Critical row titles.
+  All other rows use the regular Material 3 `SegmentedListItem` title and `onSurface`.
+  Check text contrast against the actual container in both cases.
 
 ### Pushed screens
 

@@ -49,6 +49,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Surface
@@ -537,7 +538,8 @@ private fun ReadinessRow(
     val ready = status == CgmReadinessStatus.Ready
     val critical = status == CgmReadinessStatus.Critical
     val label = stringResource(status.labelRes())
-    val foreground = colors.onSurface.semanticReadableOn(container)
+    val foreground = if (critical) colors.onErrorContainer.readableOn(container, colors.onSurface)
+        else colors.onSurface.semanticReadableOn(container)
     val supporting = if (critical) foreground.copy(alpha = 0.9f) else colors.onSurfaceVariant
     val rowColors = ListItemDefaults.segmentedColors(
         containerColor = container,
@@ -566,7 +568,10 @@ private fun ReadinessRow(
             { Text(stringResource(check.detailRes)) }
         },
     ) {
-        Text(stringResource(check.titleRes))
+        Text(
+            stringResource(check.titleRes),
+            style = if (critical) MaterialTheme.typography.bodyLargeEmphasized else LocalTextStyle.current,
+        )
     }
 }
 
