@@ -620,15 +620,21 @@ object AnytimeRegistry {
             displayName = parsed.deviceName,
         )
         saveDeviceName(c, parsed.sensorId, parsed.deviceName)
-        saveBound(c, parsed.sensorId, true)
-        saveCt5CipherKey(c, parsed.sensorId, parsed.cipherKey)
-        saveCt5RandomB(c, parsed.sensorId, parsed.randomB)
-        saveCt5TempId(c, parsed.sensorId, parsed.temporaryId)
+        val save = {
+            saveBound(c, parsed.sensorId, true)
+            saveCt5CipherKey(c, parsed.sensorId, parsed.cipherKey)
+            saveCt5RandomB(c, parsed.sensorId, parsed.randomB)
+            saveCt5TempId(c, parsed.sensorId, parsed.temporaryId)
+        }
+        runningManager(parsed.sensorId)?.reloadAfter(c, save) ?: save()
         ManagedSensorUiSignals.markDeviceListDirty()
         return findRecord(c, parsed.sensorId)
     }
 
-    /** Reload saved state (CT5 credentials, a scanned code) into the running callback and open a fresh GATT session. */
+    /**
+     * Reload saved state (CT5 credentials, a scanned code) into the running callback and open a fresh
+     * GATT session. Not on the main thread: it reads files and waits for a calculation that is running.
+     */
     @JvmStatic
     fun reloadAndReconnect(c: Context, sensorId: String) {
         val callback = runningManager(sensorId)

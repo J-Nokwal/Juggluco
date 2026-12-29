@@ -557,7 +557,7 @@ class AnytimeBleManager(
 
     // ---- Restore from persistence ----
 
-    fun restoreFromPersistence(context: Context) {
+    fun restoreFromPersistence(context: Context): Unit = synchronized(calibrationLock) {
         val id = SerialNumber ?: return
         nativeBackingExistedAtRestore = hasExistingNativeBacking(context, id)
         viewMode = ManagedSensorViewModeStore.read(context, id, viewModeValue)
@@ -571,6 +571,9 @@ class AnytimeBleManager(
             qr = AnytimeAlgorithm.decodeQr(rawQr) ?: qr ?: synthesiseQr(rawQr, k, r)
         } else if (k > 0f || r > 0f) {
             qr = synthesiseQr("", k, r)
+        } else {
+            // Nothing is saved after a new session without a code: the one in memory is the previous sensor's.
+            qr = null
         }
         qr?.k?.takeIf { it > 0f }?.let { k0 ->
             AnytimeRegistry.loadCalibratorState(context, id)?.let { state ->

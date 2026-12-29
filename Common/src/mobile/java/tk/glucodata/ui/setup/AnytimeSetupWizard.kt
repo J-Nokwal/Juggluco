@@ -161,9 +161,11 @@ fun AnytimeSetupWizard(
                     currentStep = AnytimeSetupStep.SCAN
                     return@launch
                 }
-                // A driver that is already running only reads these when it is reloaded.
-                if (normalizedQr != null || joinRunning != null) AnytimeRegistry.reloadAndReconnect(context, sensorId)
-                else AnytimeRegistry.connectSensor(context, sensorId)
+                withContext(Dispatchers.IO) {
+                    // A driver that is already running only reads these when it is reloaded.
+                    if (normalizedQr != null || joinRunning != null) AnytimeRegistry.reloadAndReconnect(context, sensorId)
+                    else AnytimeRegistry.connectSensor(context, sensorId)
+                }
                 delay(2000)
                 currentStep = AnytimeSetupStep.SUCCESS
             } catch (t: Throwable) {
@@ -256,7 +258,7 @@ fun AnytimeSetupWizard(
                         selectedLabel = record.displayName.ifBlank { record.sensorId }
                         currentStep = AnytimeSetupStep.CONNECTING
                         scope.launch {
-                            AnytimeRegistry.reloadAndReconnect(context, record.sensorId)
+                            withContext(Dispatchers.IO) { AnytimeRegistry.reloadAndReconnect(context, record.sensorId) }
                             delay(2000)
                             currentStep = AnytimeSetupStep.SUCCESS
                         }

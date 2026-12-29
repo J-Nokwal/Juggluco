@@ -99,6 +99,19 @@ class AnytimeRemovedMirrorTests {
     }
 
     @Test
+    fun aRunningSensorDoesNotSaveItsOldCredentialsOverImportedOnes() {
+        val credentials = checkNotNull(
+            AnytimeCt5CredentialFile.encode(SENSOR_ID, ADDRESS, DEVICE_NAME, 0x48, intArrayOf(1, 2, 3, 4), "1234")
+        )
+        AnytimeBleManager::class.java.getDeclaredField("ct5CipherKey").apply { isAccessible = true }.setInt(manager, 0x33)
+        AnytimeRegistry.importCt5Credentials(Applic.app, credentials)
+        // Before the setup screen gets to reconnecting it.
+        AnytimeBleManager::class.java.getDeclaredMethod("persistAlgorithmState").apply { isAccessible = true }.invoke(manager)
+        assertEquals(0x48, AnytimeRegistry.loadCt5CipherKey(Applic.app, SENSOR_ID))
+        assertEquals("1234", AnytimeRegistry.loadCt5TempId(Applic.app, SENSOR_ID))
+    }
+
+    @Test
     fun firstLiveReadingRestoresAReAddedSlot() {
         assertNull(SensorIdentity.resolveMainSensor())
 

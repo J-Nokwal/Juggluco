@@ -667,6 +667,35 @@ class AnytimeCt3MissingRecordsTests {
     }
 
     @Test
+    fun aNewSensorWithoutACodeDoesNotKeepThePreviousOne() {
+        followed(699)
+        AnytimeRegistry.addSensor(
+            Applic.app, "SN9900000001", ADDRESS, "SN9900000001", connectNow = false, joinRunning = false,
+        )
+        assertEquals(null, field("qr").get(manager))
+        AnytimeRegistry.reloadAndReconnect(Applic.app, ID)
+        call("persistAlgorithmState")
+        assertEquals("", AnytimeRegistry.loadQrContent(Applic.app, ID))
+        assertEquals(0f, AnytimeRegistry.loadKValue(Applic.app, ID), 0f)
+        assertEquals(0f, AnytimeRegistry.loadRValue(Applic.app, ID), 0f)
+    }
+
+    @Test
+    fun reloadingWaitsForARunningCalculation() {
+        followed(699)
+        val lock = field("calibrationLock").get(manager)
+        val reloading: Thread
+        synchronized(lock) {
+            reloading = thread { manager.restoreFromPersistence(Applic.app) }
+            val deadline = System.currentTimeMillis() + 5_000
+            while (reloading.state != Thread.State.BLOCKED && System.currentTimeMillis() < deadline) Thread.sleep(5)
+            assertEquals(Thread.State.BLOCKED, reloading.state)
+        }
+        reloading.join(5_000)
+        assertFalse(reloading.isAlive)
+    }
+
+    @Test
     fun clearingWaitsForARunningCalculationSoThatItCannotUndoIt() {
         val applied = AnytimeReferenceCalibrationRecord(600, 1400, appliedGlucoseId = 600)
         field("referenceCalibrationRecords").set(manager, listOf(applied))
