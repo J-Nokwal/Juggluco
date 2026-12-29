@@ -69,6 +69,7 @@ class CgmReadinessLayoutTests {
 
     @Before
     fun onlyNotificationPermissionMissing() {
+        clearCgmReadinessSnapshotCacheForTest()
         Applic.app = app as Applic
         Libre3ReviewNatives.reset()
         shadowOf(app).grantPermissions(permission.BLUETOOTH_SCAN, permission.BLUETOOTH_CONNECT, permission.BLUETOOTH_ADVERTISE)
@@ -153,7 +154,7 @@ class CgmReadinessLayoutTests {
     fun dashboardExplainsTheMissingPermissionAndKeepsReviewAndDismissSeparate() {
         var reviews = 0
         show(ThemeMode.DARK) { DashboardCgmReadinessBanner { reviews++ } }
-        text(R.string.cgm_readiness_notifications_off).assertIsDisplayed()
+        waitForText(R.string.cgm_readiness_notifications_off).assertIsDisplayed()
         text(R.string.cgm_readiness_notification_permission_detail).assertIsDisplayed()
         text(R.string.cgm_readiness_status_critical).assertDoesNotExist()
         val allow = text(R.string.cgm_readiness_allow_action).assertHasClickAction()
@@ -171,7 +172,7 @@ class CgmReadinessLayoutTests {
     fun criticalBannerTintsTheCardAndMakesAllowMoreProminentThanReview() {
         ShadowAlarmManager.setCanScheduleExactAlarms(false)
         show(ThemeMode.DARK, width = 448) { DashboardCgmReadinessBanner {} }
-        val allow = text(R.string.cgm_readiness_allow_action).fetchSemanticsNode().boundsInRoot
+        val allow = waitForText(R.string.cgm_readiness_allow_action).fetchSemanticsNode().boundsInRoot
         val review = compose.onNodeWithText(app.getString(R.string.cgm_readiness_review_count, 2))
             .assertHasClickAction().fetchSemanticsNode().boundsInRoot
         assertTrue(review.width < allow.width)
@@ -207,7 +208,7 @@ class CgmReadinessLayoutTests {
         shadowOf(app).grantPermissions(permission.POST_NOTIFICATIONS)
         shadowOf(app.getSystemService(NotificationManager::class.java)!!).setNotificationsEnabled(false)
         show(ThemeMode.LIGHT) { SensorsCgmReadinessBanner {} }
-        text(R.string.cgm_readiness_notifications_off).assertIsDisplayed()
+        waitForText(R.string.cgm_readiness_notifications_off).assertIsDisplayed()
         text(R.string.cgm_readiness_open_notifications_action).assertIsDisplayed().assertHasClickAction()
         text(R.string.cgm_readiness_allow_action).assertDoesNotExist()
         capture("sensors-light")
@@ -393,6 +394,11 @@ class CgmReadinessLayoutTests {
         assert(SemanticsMatcher("click label") { it.config[SemanticsActions.OnClick].label == app.getString(id) })
 
     private fun text(id: Int) = compose.onNodeWithText(app.getString(id))
+
+    private fun waitForText(id: Int): SemanticsNodeInteraction {
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(app.getString(id)).fetchSemanticsNodes().isNotEmpty() }
+        return text(id)
+    }
 
     private fun show(
         theme: ThemeMode,

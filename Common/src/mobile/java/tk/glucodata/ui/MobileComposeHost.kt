@@ -1,5 +1,6 @@
 package tk.glucodata.ui
 
+import android.content.res.Configuration
 import android.view.View
 import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
@@ -13,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import tk.glucodata.MainActivity
 import tk.glucodata.MainActivity.NearbyPrompt
@@ -30,10 +32,22 @@ object MobileComposeHost : ComposeHost {
         legacyView?.visibility = View.GONE
         activity.window.decorView.optOutOfForceDark()
 
+        val initialThemeMode = MobileThemePreferences.read(activity)
+        val systemDark = (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        val initialDarkTheme = when (initialThemeMode) {
+            ThemeMode.SYSTEM -> systemDark
+            ThemeMode.LIGHT -> false
+            ThemeMode.DARK -> true
+        }
+        val controller = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+        controller.isAppearanceLightStatusBars = !initialDarkTheme
+        controller.isAppearanceLightNavigationBars = !initialDarkTheme
+
         // Starts reading the saved sensor drawings off the main thread before the first frame.
         tk.glucodata.ui.components.SensorImages.attach(activity.applicationContext)
         activity.setContent {
-            var themeMode by remember { mutableStateOf(MobileThemePreferences.read(activity)) }
+            var themeMode by remember { mutableStateOf(initialThemeMode) }
 
             JugglucoTheme(themeMode = themeMode) {
                 MainApp(
