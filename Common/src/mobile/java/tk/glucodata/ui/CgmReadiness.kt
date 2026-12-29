@@ -374,10 +374,11 @@ private fun CgmReadinessSummaryCard(
     ) {
         Column(
             modifier = Modifier.drawBehind {
-                // Crop to the full surface, independently of text wrapping and button placement.
-                val side = minOf(size.height * 1.35f, size.width * 0.55f)
+                // Fit the tilted artwork inside the card and above stacked actions on tall banners.
+                val inset = 8.dp.toPx()
+                val side = minOf(size.height - 2 * inset, size.width * 0.48f).coerceAtLeast(0f)
                 val direction = if (layoutDirection == LayoutDirection.Ltr) 1f else -1f
-                val pivot = center + Offset(direction * size.width * 0.24f, -size.height * 0.05f)
+                val pivot = Offset(center.x + direction * size.width * 0.24f, inset + side * 0.54f)
                 withTransform({
                     rotate(-18f * direction, pivot)
                     translate(pivot.x - side / 2, pivot.y - side / 2)
