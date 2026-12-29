@@ -3845,4 +3845,13 @@ Tamam\'a basmak bağlantı için QR kod görüntüleyecektir. QR kodu diğer tel
     <string name="health_connect_import_resting_heart_rate_desc">Dinlenme nabzı işaretlerini ve tansiyon nabzını göster</string>
     <string name="health_connect_resting_heart_rate_permission_needed">Health Connect\'te dinlenme nabzı erişimine izin verin</string>
     <string name="resting_heart_rate_tooltip_value">Dinlenme %1$d bpm</string>
+
+    <string name="wear_alarms_independent_title">Ayrı ses ve titreşim</string>
+    <string name="wear_alarms_independent_off_desc">Saat, telefonun alarm sesini ve titreşimini kullanır</string>
+    <string name="wear_alarms_independent_on_desc">Eşikler ve uyarı koşulları telefonla eşzamanlı kalır</string>
+    <string name="wear_alarms_following_phone">Telefonla aynı</string>
+    <string name="wear_alarms_all_title">Tüm saat alarmları</string>
+    <string name="wear_alarms_all_enabled">Tüm alarmlar için açık</string>
+    <string name="wear_alarms_some_enabled">%2$d alarmdan %1$d tanesi</string>
+    <string name="wear_alarms_phone_settings_desc">Eşikler, zamanlamalar ve etkin uyarılar</string>
 </resources>

@@ -3975,4 +3975,13 @@ Stlačením OK sa v tomto telefóne vytvorí pripojenie a zobrazí sa QR kód, k
     <string name="health_connect_import_resting_heart_rate_desc">Zobrazovať značky pokojového tepu a pulz z tlakomeru</string>
     <string name="health_connect_resting_heart_rate_permission_needed">Povoľte prístup k pokojovému tepu v Health Connect</string>
     <string name="resting_heart_rate_tooltip_value">Pokojový %1$d bpm</string>
+
+    <string name="wear_alarms_independent_title">Samostatný zvuk a vibrácie</string>
+    <string name="wear_alarms_independent_off_desc">Hodinky používajú zvuk a vibrácie alarmov telefónu</string>
+    <string name="wear_alarms_independent_on_desc">Prahové hodnoty a podmienky alarmov zostávajú synchronizované s telefónom</string>
+    <string name="wear_alarms_following_phone">Podľa telefónu</string>
+    <string name="wear_alarms_all_title">Všetky alarmy hodiniek</string>
+    <string name="wear_alarms_all_enabled">Zapnuté pre všetky alarmy</string>
+    <string name="wear_alarms_some_enabled">%1$d z %2$d alarmov</string>
+    <string name="wear_alarms_phone_settings_desc">Prahové hodnoty, rozvrhy a zapnuté upozornenia</string>
 </resources>

@@ -4147,4 +4147,13 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="health_connect_import_resting_heart_rate_desc">Show resting heart rate markers and blood pressure pulse</string>
     <string name="health_connect_resting_heart_rate_permission_needed">Allow resting heart rate access in Health Connect</string>
     <string name="resting_heart_rate_tooltip_value">Resting %1$d bpm</string>
+
+    <string name="wear_alarms_independent_title">Separate sound and vibration</string>
+    <string name="wear_alarms_independent_off_desc">Watch uses phone alarm sound and vibration</string>
+    <string name="wear_alarms_independent_on_desc">Thresholds and alert conditions stay synced with phone</string>
+    <string name="wear_alarms_following_phone">Following phone</string>
+    <string name="wear_alarms_all_title">All watch alarms</string>
+    <string name="wear_alarms_all_enabled">On for all alarms</string>
+    <string name="wear_alarms_some_enabled">%1$d of %2$d alarms</string>
+    <string name="wear_alarms_phone_settings_desc">Thresholds, schedules, and enabled alerts</string>
 </resources>

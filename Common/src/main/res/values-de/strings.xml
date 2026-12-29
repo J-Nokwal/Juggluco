@@ -3931,4 +3931,13 @@ Durch Drücken von „OK“ wird eine Verbindung auf diesem Telefon hergestellt 
     <string name="health_connect_import_resting_heart_rate_desc">Ruhepuls-Marker und Blutdruck-Puls anzeigen</string>
     <string name="health_connect_resting_heart_rate_permission_needed">Ruhepuls-Zugriff in Health Connect erlauben</string>
     <string name="resting_heart_rate_tooltip_value">Ruhepuls %1$d bpm</string>
+
+    <string name="wear_alarms_independent_title">Eigener Ton und Vibration</string>
+    <string name="wear_alarms_independent_off_desc">Uhr verwendet Alarmton und Vibration des Telefons</string>
+    <string name="wear_alarms_independent_on_desc">Schwellenwerte und Alarmbedingungen bleiben mit dem Telefon synchronisiert</string>
+    <string name="wear_alarms_following_phone">Wie Telefon</string>
+    <string name="wear_alarms_all_title">Alle Uhr-Alarme</string>
+    <string name="wear_alarms_all_enabled">Für alle Alarme ein</string>
+    <string name="wear_alarms_some_enabled">%1$d von %2$d Alarmen</string>
+    <string name="wear_alarms_phone_settings_desc">Schwellenwerte, Zeitpläne und aktive Alarme</string>
 </resources>
