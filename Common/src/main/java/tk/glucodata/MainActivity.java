@@ -1373,9 +1373,11 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
             }
             return;
         }
-        // Keep the original denial callback, including Back, without putting a View over Compose.
-        if (!gaverational) useBluetooth(false);
-        if (confirm && prompt == NearbyPrompt.BLOCKED) openAppSettings();
+        if (confirm && prompt == NearbyPrompt.BLOCKED) {
+            openAppSettings();
+        } else if (!gaverational) {
+            useBluetooth(false);
+        }
     }
 
     private boolean gaverational = false;
@@ -1399,9 +1401,13 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
 
     void openAppSettings() {
         try {
-            startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    Uri.fromParts("package", getPackageName(), null))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            Intent settings = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.fromParts("package", getPackageName(), null));
+            if (isWearable) {
+                startActivity(settings.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            } else {
+                startActivityForResult(settings, NEARBY_SETTINGS_REQUEST_CODE);
+            }
         } catch (Throwable th) {
             Log.stack(LOG_ID, "openAppSettings", th);
         }
@@ -1649,6 +1655,7 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
     public static final int REQUEST_MASK = 0xFFFFFF00;
     public static final int IGNORE_BATTERY_OPTIMIZATION_SETTINGS = 0x100;
     static final int OVERLAY_PERMISSION_REQUEST_CODE = 0x40;
+    private static final int NEARBY_SETTINGS_REQUEST_CODE = 0x41;
     public static final int REQUEST_SAVE_LOG = 0x300;
     public static final int REQUEST_SAVE_LOGCAT = 0x301;
     // static final private int REQUEST_CHECK_SETTINGS=0x20;
@@ -1697,6 +1704,13 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
         super.onActivityResult(requestCode, resultCode, data);
         Log.format("Main.onActivityResult requestCode%x resultCode=%d\n", requestCode, resultCode);
         switch (requestCode) {
+            case NEARBY_SETTINGS_REQUEST_CODE:
+                // Settings can return RESULT_CANCELED even after a grant. Recheck once
+                // without requesting permission again when the user simply went back.
+                if (Applic.Nativesloaded && Applic.hasForegroundScanPermissions(this)) {
+                    hasLocationContinue();
+                }
+                return;
             /*
              * case REQUEST_CHECK_SETTINGS:
              * switch (resultCode) {

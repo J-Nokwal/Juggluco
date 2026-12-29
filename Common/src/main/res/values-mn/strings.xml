@@ -1878,7 +1878,7 @@ OK дарснаар энэ утсан дээр холболт үүсч, өөр A
     <string name="cgm_readiness_review_action">Шалгах</string>
     <string name="cgm_readiness_review_count">Шалгах (%1$d)</string>
     <string name="cgm_readiness_allow_action">Зөвшөөрөх</string>
-    <string name="cgm_readiness_notification_permission_title">Notification permission</string>
+    <string name="cgm_readiness_notification_permission_title">Мэдэгдэл илгээх зөвшөөрөл</string>
     <string name="cgm_readiness_overlay_not_needed_detail">Глюкозын хөвөгч цонх унтраалттай үед шаардлагагүй</string>
     <string name="cgm_readiness_enable_bluetooth_action">Bluetooth асаах</string>
     <string name="cgm_readiness_open_location_action">Байршлын тохиргоог нээх</string>

@@ -205,8 +205,9 @@ class CgmReadinessLayoutTests {
         val advice = text(R.string.cgm_readiness_manufacturer_detail).getBoundsInRoot()
         val readyHeading = text(R.string.cgm_readiness_status_ready).getBoundsInRoot()
         val completed = readyCheck(R.string.cgm_readiness_exact_alarm_title).getBoundsInRoot()
-        assertTrue(overlay.bottom < advice.top)
-        assertTrue(advice.bottom < readyHeading.top)
+        assertTrue(text(R.string.cgm_readiness_data_saver_title).getBoundsInRoot().bottom < advice.top)
+        assertTrue(advice.bottom < overlay.top)
+        assertTrue(overlay.bottom < readyHeading.top)
         assertTrue(readyHeading.bottom < completed.top)
         val notification = text(R.string.cgm_readiness_notifications_off).assertHasClickAction()
         val bounds = notification.getBoundsInRoot()
@@ -249,6 +250,22 @@ class CgmReadinessLayoutTests {
         assertTrue("Battery row should move upward ($before, $moving, $after)", before > moving && moving > after)
         readyCheck(R.string.cgm_readiness_notification_permission_title).assertHasClickAction()
         capture("updated-dark")
+    }
+
+    @Test
+    fun healthyChecksLeadEvenWhenTheOverlayIsInactive() {
+        shadowOf(app).grantPermissions(permission.POST_NOTIFICATIONS)
+        ShadowSettings.setCanDrawOverlays(false)
+        show(ThemeMode.DARK, width = 448, inset = 0) { CgmReadinessScreen(rememberNavController()) }
+        val heading = text(R.string.cgm_readiness_status_ready).assertIsDisplayed().getBoundsInRoot()
+        val first = readyCheck(R.string.cgm_readiness_nearby_title).getBoundsInRoot()
+        val last = readyCheck(R.string.cgm_readiness_data_saver_title).getBoundsInRoot()
+        val advice = text(R.string.cgm_readiness_manufacturer_detail).getBoundsInRoot()
+        val overlay = text(R.string.cgm_readiness_overlay_not_needed_detail).assertHasClickAction().getBoundsInRoot()
+        assertTrue(heading.bottom < first.top)
+        assertTrue(last.bottom < advice.top)
+        assertTrue(advice.bottom < overlay.top)
+        capture("healthy-inactive-dark")
     }
 
     @Test

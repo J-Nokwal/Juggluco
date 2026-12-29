@@ -178,6 +178,7 @@ fun CgmReadinessScreen(navController: NavController) {
     RefreshReadinessOnResume { refreshTick++ }
 
     val groups = remember(snapshot) { snapshot.items.groupBy { it.status }.toSortedMap() }
+    val hasIssues = snapshot.attentionItems.isNotEmpty()
     AppScaffold(
         topBar = {
             AppTopBar(
@@ -198,7 +199,7 @@ fun CgmReadinessScreen(navController: NavController) {
     ) { padding ->
         val ready = groups[CgmReadinessStatus.Ready].orEmpty()
         val arrangement = remember(groups) {
-            if (ready.isEmpty() || groups.size == 1) Arrangement.Top
+            if (ready.isEmpty() || !hasIssues) Arrangement.Top
             else object : Arrangement.Vertical {
                 // In a short list, move the Ready heading and its rows to the bottom together.
                 override fun Density.arrange(totalSize: Int, sizes: IntArray, outPositions: IntArray) {
@@ -214,10 +215,11 @@ fun CgmReadinessScreen(navController: NavController) {
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
             verticalArrangement = arrangement,
         ) {
+            val inactive = groups[CgmReadinessStatus.Inactive].orEmpty()
             groups.forEach { (status, checks) ->
-                if (status != CgmReadinessStatus.Ready) {
-                    readinessGroup(status, checks, actionHandler, first = status == groups.firstKey())
-                }
+                if (status == CgmReadinessStatus.Inactive) return@forEach
+                if (status == CgmReadinessStatus.Ready && hasIssues) return@forEach
+                readinessGroup(status, checks, actionHandler, first = !hasIssues || status == groups.firstKey())
             }
             // Android cannot verify manufacturer-specific background restrictions.
             item(key = "background-advice") {
@@ -227,7 +229,10 @@ fun CgmReadinessScreen(navController: NavController) {
                     modifier = checkMotion().padding(horizontal = 16.dp, vertical = 24.dp),
                 )
             }
-            if (ready.isNotEmpty()) readinessGroup(CgmReadinessStatus.Ready, ready, actionHandler)
+            if (inactive.isNotEmpty()) readinessGroup(CgmReadinessStatus.Inactive, inactive, actionHandler)
+            if (hasIssues && ready.isNotEmpty()) {
+                readinessGroup(CgmReadinessStatus.Ready, ready, actionHandler, first = inactive.isEmpty())
+            }
         }
     }
 }
@@ -503,13 +508,13 @@ private fun LazyListScope.readinessGroup(
                 title = stringResource(status.labelRes()),
                 icon = status.symbol(),
                 color = status.statusColor().semanticReadableOn(MaterialTheme.colorScheme.surface),
-                modifier = checkMotion().padding(top = if (first || status == CgmReadinessStatus.Ready) 0.dp else 12.dp),
+                modifier = checkMotion().padding(top = if (first) 0.dp else 12.dp),
             )
         }
     }
     // Fade a changed check between sections. Its neighbours slide into place.
     itemsIndexed(checks, key = { _, check -> "${status.name}:${check.id}" }) { index, check ->
-        val gap = if (index == 0 && status == CgmReadinessStatus.Inactive) 12.dp else ListItemDefaults.SegmentedGap
+        val gap = if (index == 0 && status == CgmReadinessStatus.Inactive) 0.dp else ListItemDefaults.SegmentedGap
         ReadinessRow(
             check, index, checks.size, onAction,
             modifier = checkMotion().padding(top = gap),
