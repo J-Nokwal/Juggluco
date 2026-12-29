@@ -694,8 +694,8 @@ OK дарснаар энэ утсан дээр холболт үүсч, өөр A
     <string name="libre_setup_done">Дууссан</string>
     <string name="libre_setup_libreview_note_title">Libre 3 + LibreView</string>
     <string name="libre_setup_advanced_options_desc">Хослуулахын өмнө Libre 3 скан хийх туршилтын үйлдлийг тохируулна уу.</string>
-    <string name="libre2_global_nfc">Тохиргооноос гадуур Libre 2 уншуулах</string>
-    <string name="libre2_global_nfc_desc">Glucy хаалттай үед ч Libre 1 болон 2 мэдрэгчийг NFC-ээр уншуулна. Libre 3-ыг зөвхөн тохиргооны үед уншуулна.</string>
+    <string name="libre2_global_nfc">Libre 1 ба 2-ыг хэзээ ч уншуулах</string>
+    <string name="libre2_global_nfc_desc">Glucy хаалттай үед ч ажиллана</string>
     <string name="libre3_nfc_command_title">Libre 3 NFC команд</string>
     <string name="libre3_nfc_command_desc">Libre 3 NFC скан хийх үед Glucy-гоос илгээх командыг сонгоно уу</string>
     <string name="libre3_nfc_command_auto">Авто</string>

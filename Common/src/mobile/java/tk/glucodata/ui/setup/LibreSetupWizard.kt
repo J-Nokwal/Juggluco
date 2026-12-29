@@ -24,6 +24,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -78,6 +80,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import tk.glucodata.ui.components.IconTile
+import tk.glucodata.ui.components.IconTileDefaults
 import tk.glucodata.Libre3NfcSettings
 import tk.glucodata.Natives
 import tk.glucodata.R
@@ -762,6 +765,7 @@ private fun LibreSetupAdvancedSection(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 56.dp)
                             .background(
                                 if (isSelected) {
                                     MaterialTheme.colorScheme.inverseOnSurface
@@ -769,20 +773,24 @@ private fun LibreSetupAdvancedSection(
                                     MaterialTheme.colorScheme.onSecondary
                                 }
                             )
-                            .clickable { onModeSelected(mode) }
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                            .selectable(
+                                selected = isSelected,
+                                role = Role.RadioButton,
+                                onClick = { onModeSelected(mode) }
+                            )
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
-                            modifier = Modifier.width(48.dp),
+                            modifier = Modifier.width(IconTileDefaults.Size),
                             contentAlignment = Alignment.Center
                         ) {
                             RadioButton(
                                 selected = isSelected,
-                                onClick = { onModeSelected(mode) }
+                                onClick = null
                             )
                         }
-                        Spacer(modifier = Modifier.width(12.dp))
+                        Spacer(modifier = Modifier.width(IconTileDefaults.Gap))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = title,

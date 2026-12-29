@@ -703,8 +703,8 @@ Stlačením OK sa v tomto telefóne vytvorí pripojenie a zobrazí sa QR kód, k
     <string name="libre_setup_done">Hotovo</string>
     <string name="libre_setup_libreview_note_title">Libre 3 + LibreView</string>
     <string name="libre_setup_advanced_options_desc">Pred párovaním upravte experimentálne správanie pri skenovaní Libre 3.</string>
-    <string name="libre2_global_nfc">Skenovanie Libre 2 mimo nastavenia</string>
-    <string name="libre2_global_nfc_desc">Skenujte Libre 1 a 2 cez NFC aj pri zatvorenej aplikácii Glucy. Libre 3 možno skenovať iba počas nastavenia.</string>
+    <string name="libre2_global_nfc">Skenovať Libre 1 a 2 kedykoľvek</string>
+    <string name="libre2_global_nfc_desc">Funguje aj pri zatvorenej aplikácii Glucy</string>
     <string name="libre3_nfc_command_title">Príkaz NFC pre Libre 3</string>
     <string name="libre3_nfc_command_desc">Vyberte, ktorý príkaz Glucy odošle počas skenovania Libre 3 cez NFC</string>
     <string name="libre3_nfc_command_auto">Automaticky</string>

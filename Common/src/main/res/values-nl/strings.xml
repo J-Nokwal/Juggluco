@@ -894,8 +894,8 @@ Als je op OK drukt, wordt er een verbinding gemaakt op deze telefoon en wordt er
     <string name="libre_setup_done">Klaar</string>
     <string name="libre_setup_libreview_note_title">Libre 3 + LibreView</string>
     <string name="libre_setup_advanced_options_desc">Pas experimenteel Libre 3-scangedrag aan voordat je koppelt.</string>
-    <string name="libre2_global_nfc">Libre 2 buiten de installatie scannen</string>
-    <string name="libre2_global_nfc_desc">Scan Libre 1 en 2 via NFC, ook als Glucy gesloten is. Libre 3 kun je alleen tijdens de installatie scannen.</string>
+    <string name="libre2_global_nfc">Libre 1 &amp; 2 altijd scannen</string>
+    <string name="libre2_global_nfc_desc">Werkt ook als Glucy gesloten is</string>
     <string name="libre3_nfc_command_title">Libre 3 NFC-opdracht</string>
     <string name="libre3_nfc_command_desc">Kies welk commando Glucy verstuurt tijdens de Libre 3 NFC-scan</string>
     <string name="libre3_nfc_command_auto">Auto</string>
