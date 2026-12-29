@@ -378,7 +378,7 @@ private fun CgmReadinessSummaryCard(
                 val inset = 8.dp.toPx()
                 val side = minOf(size.height - 2 * inset, size.width * 0.48f).coerceAtLeast(0f)
                 val direction = if (layoutDirection == LayoutDirection.Ltr) 1f else -1f
-                val pivot = Offset(center.x + direction * size.width * 0.24f, inset + side * 0.54f)
+                val pivot = Offset(center.x + direction * (center.x - side / 2), inset + side * 0.54f)
                 withTransform({
                     rotate(-18f * direction, pivot)
                     translate(pivot.x - side / 2, pivot.y - side / 2)
