@@ -2,6 +2,9 @@ package tk.glucodata
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -39,6 +42,7 @@ class WearAlertDeliverySyncTests {
         Log.doLog = false
         WearAlertConfigSyncTests.NativeAlarmSink.reset()
         app.getSharedPreferences("tk.glucodata.alerts", Context.MODE_PRIVATE).edit().clear().commit()
+        app.getSharedPreferences("wear_alert_config_sync", Context.MODE_PRIVATE).edit().clear().commit()
         resetAlertRepositoryFlags()
     }
 
@@ -46,6 +50,7 @@ class WearAlertDeliverySyncTests {
     fun tearDown() {
         Applic.unit = savedUnit
         Applic.app.getSharedPreferences("tk.glucodata.alerts", Context.MODE_PRIVATE).edit().clear().commit()
+        Applic.app.getSharedPreferences("wear_alert_config_sync", Context.MODE_PRIVATE).edit().clear().commit()
         resetAlertRepositoryFlags()
     }
 
@@ -205,5 +210,134 @@ class WearAlertDeliverySyncTests {
         assertTrue(loadedOnWatch.vibrationEnabled)
         assertEquals(false, WearAlertConfigSyncTests.NativeAlarmSink.sound[AlertType.LOW.id])
         assertEquals(true, WearAlertConfigSyncTests.NativeAlarmSink.vibrate[AlertType.LOW.id])
+    }
+
+    @Test
+    fun staleRevisionDoesNotOverwriteNewerWatchSelection() {
+        val baseLow = AlertRepository.loadConfig(AlertType.LOW).copy(
+            enabled = true,
+            threshold = 3.9f,
+        )
+        val newerPayload = WearAlertConfigSync.encode(
+            WearAlertConfigSync.Snapshot(
+                sourceIsMmol = true,
+                configs = listOf(baseLow.copy(soundEnabled = false, vibrationEnabled = true)),
+                revision = 200L,
+            ),
+        )
+        val stalePayload = WearAlertConfigSync.encode(
+            WearAlertConfigSync.Snapshot(
+                sourceIsMmol = true,
+                configs = listOf(baseLow.copy(soundEnabled = true, vibrationEnabled = false)),
+                revision = 199L,
+            ),
+        )
+
+        val newer = requireNotNull(WearAlertConfigSync.decode(newerPayload))
+        assertEquals(200L, newer.revision)
+        var receipts = 0
+        assertEquals(1, WearAlertConfigSync.apply(newer, targetIsMmol = true) { receipts++ })
+        assertEquals(1, receipts)
+
+        // Late-arriving older snapshot must be ignored and leave watch state intact.
+        val stale = requireNotNull(WearAlertConfigSync.decode(stalePayload))
+        assertEquals(199L, stale.revision)
+        assertEquals(0, WearAlertConfigSync.apply(stale, targetIsMmol = true) { receipts++ })
+        assertEquals(1, receipts)
+
+        val onWatch = AlertRepository.loadConfig(AlertType.LOW)
+        assertFalse(onWatch.soundEnabled)
+        assertTrue(onWatch.vibrationEnabled)
+
+        // Re-sending the same revision (e.g. Sync now / reconnect) remains idempotent.
+        assertEquals(1, WearAlertConfigSync.apply(newer, targetIsMmol = true) { receipts++ })
+        assertEquals(2, receipts)
+
+        // A newer revision advances the state cleanly.
+        val newest = newer.copy(
+            configs = listOf(baseLow.copy(soundEnabled = true, vibrationEnabled = true)),
+            revision = 201L,
+        )
+        assertEquals(1, WearAlertConfigSync.apply(newest, targetIsMmol = true) { receipts++ })
+        assertEquals(3, receipts)
+        assertTrue(AlertRepository.loadConfig(AlertType.LOW).soundEnabled)
+
+        // Legacy phones omit rev=; those payloads still apply.
+        val legacyWire = WearAlertConfigSync.encode(
+            WearAlertConfigSync.Snapshot(
+                sourceIsMmol = true,
+                configs = listOf(baseLow.copy(soundEnabled = false, vibrationEnabled = true)),
+            ),
+        )
+        assertFalse(legacyWire.toString(Charsets.UTF_8).contains("rev="))
+        val legacyDecoded = requireNotNull(WearAlertConfigSync.decode(legacyWire))
+        assertEquals(null, legacyDecoded.revision)
+        assertEquals(1, WearAlertConfigSync.apply(legacyDecoded, targetIsMmol = true) { receipts++ })
+        assertEquals(4, receipts)
+        assertFalse(AlertRepository.loadConfig(AlertType.LOW).soundEnabled)
+    }
+
+    @Test
+    fun coalescingDeliverySerializesAndCollapsesRapidToggleBurstsIntoLatestState() = runBlocking {
+        var latestSound = true
+        var latestVibrate = true
+        var rev = 100L
+        var activeSends = 0
+        var maxConcurrentSends = 0
+        val firstSendStarted = CompletableDeferred<Unit>()
+        val releaseFirstSend = CompletableDeferred<Unit>()
+        val sentSnapshots = mutableListOf<WearAlertConfigSync.Snapshot>()
+        val jobs = mutableListOf<kotlinx.coroutines.Job>()
+
+        val delivery = WearAlertConfigSync.CoalescingDelivery(
+            encode = {
+                val low = AlertRepository.loadConfig(AlertType.LOW).copy(
+                    enabled = true,
+                    soundEnabled = latestSound,
+                    vibrationEnabled = latestVibrate,
+                )
+                WearAlertConfigSync.encode(
+                    WearAlertConfigSync.Snapshot(
+                        sourceIsMmol = true,
+                        configs = listOf(low),
+                        revision = ++rev,
+                    ),
+                )
+            },
+            send = { _, payload ->
+                activeSends++
+                if (activeSends > maxConcurrentSends) maxConcurrentSends = activeSends
+                val decoded = requireNotNull(WearAlertConfigSync.decode(payload))
+                sentSnapshots += decoded
+                if (sentSnapshots.size == 1) {
+                    firstSendStarted.complete(Unit)
+                    releaseFirstSend.await()
+                }
+                activeSends--
+            },
+            launch = { block -> jobs += launch { block() } },
+        )
+
+        // First toggle starts in-flight delivery.
+        latestSound = false
+        latestVibrate = false
+        delivery.push()
+        firstSendStarted.await()
+
+        // Rapid burst of 4 more toggles while send #1 is still in flight.
+        latestSound = true; delivery.push()
+        latestVibrate = true; delivery.push()
+        latestSound = false; delivery.push()
+        latestVibrate = true; delivery.push()
+
+        releaseFirstSend.complete(Unit)
+        jobs.forEach { it.join() }
+
+        assertEquals("sends must never overlap", 1, maxConcurrentSends)
+        assertEquals("rapid burst collapses into 1 in-flight + 1 latest follow-up", 2, sentSnapshots.size)
+        assertTrue(sentSnapshots[1].revision!! > sentSnapshots[0].revision!!)
+        val finalLow = sentSnapshots.last().configs.single()
+        assertFalse(finalLow.soundEnabled)
+        assertTrue(finalLow.vibrationEnabled)
     }
 }
