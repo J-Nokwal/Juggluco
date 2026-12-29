@@ -631,12 +631,8 @@ object AnytimeRegistry {
     /** Reload saved state (CT5 credentials, a scanned code) into the running callback and open a fresh GATT session. */
     @JvmStatic
     fun reloadAndReconnect(c: Context, sensorId: String) {
-        val callback = SensorBluetooth.gattcallbacks.firstOrNull { candidate ->
-            val driver = candidate as? AnytimeDriver ?: return@firstOrNull false
-            SensorIdentity.matches(candidate.SerialNumber, sensorId) ||
-                driver.matchesManagedSensorId(sensorId)
-        }
-        if (callback is AnytimeBleManager) {
+        val callback = runningManager(sensorId)
+        if (callback != null) {
             callback.restoreFromPersistence(c)
             callback.softReconnect()
         } else {
@@ -861,6 +857,16 @@ object AnytimeRegistry {
             saveDeviceName(context, sensorId, bestDeviceName(context, sensorId, it))
         }
 
+        val save = { saveSetup(context, sensorId, scannedQr, joinRunning) }
+        val running = runningManager(sensorId)
+        if (running != null && (scannedQr.isNotEmpty() || joinRunning != null)) running.reloadAfter(context, save) else save()
+
+        if (connectNow) connectSensor(context, sensorId)
+        ManagedSensorUiSignals.markDeviceListDirty()
+        return sensorId
+    }
+
+    private fun saveSetup(context: Context, sensorId: String, scannedQr: String, joinRunning: Boolean?) {
         val normalizedQr = if (joinRunning != null) {
             val keptQr = scannedQr.ifEmpty { if (joinRunning) loadQrContent(context, sensorId) else "" }
             clearPerSensorState(context, sensorId)
@@ -900,11 +906,14 @@ object AnytimeRegistry {
                 Log.w(TAG, "Anytime sensor $sensorId QR decode failed: $normalizedQr")
             }
         }
-
-        if (connectNow) connectSensor(context, sensorId)
-        ManagedSensorUiSignals.markDeviceListDirty()
-        return sensorId
     }
+
+    private fun runningManager(sensorId: String): AnytimeBleManager? =
+        SensorBluetooth.gattcallbacks.firstOrNull { candidate ->
+            val driver = candidate as? AnytimeDriver ?: return@firstOrNull false
+            SensorIdentity.matches(candidate.SerialNumber, sensorId) ||
+                driver.matchesManagedSensorId(sensorId)
+        } as? AnytimeBleManager
 
     /** True while this phone runs [sensorId]. A disconnected sensor keeps its saved state, but does not run. */
     @JvmStatic

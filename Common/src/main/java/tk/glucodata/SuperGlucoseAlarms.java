@@ -86,7 +86,8 @@ public static void rescheduleLossAlarmFromLastReading(boolean resetSaidLoss) {
 
 /**
  * A sensor sends data that gives no reading yet, so {@link #setagealarm} was never called for
- * it. Has its silence noticed as well, without postponing an outage that is already counted.
+ * it. Has its silence noticed as well. An outage that is already counted keeps its start: if it
+ * is overdue, the next check is one interval away, in which a joined sensor can load its history.
  */
 public static void expectReading() {
     if (!hasalarmloss()) return;
@@ -97,6 +98,8 @@ public static void expectReading() {
     final long now = System.currentTimeMillis();
     if (lastReading + waitmmsec() > now) {
         LossOfSensorAlarm.setalarm(Applic.app, Math.max(now, lastReading + Notify.glucosetimeout));
+    } else if (lastReading > 0L) {
+        LossOfSensorAlarm.setalarm(Applic.app, now + Notify.glucosetimeout);
     } else if (SuperGattCallback.glucosealarms != null) {
         SuperGattCallback.glucosealarms.setLossAlarm();
     }

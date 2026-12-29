@@ -620,7 +620,7 @@ class AnytimeMirrorTestNatives {
             assertEquals(SENSOR_ID, sensorId)
             events += "history"
             historyValues = glucoses.toList()
-            return timestamps.size
+            return if (acceptWrite) timestamps.size else 0
         }
 
         @JvmStatic @Implementation

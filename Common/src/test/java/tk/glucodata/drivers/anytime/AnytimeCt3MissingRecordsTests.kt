@@ -339,6 +339,77 @@ class AnytimeCt3MissingRecordsTests {
         assertEquals(complete.getValue(701), newestRow().second, 0f)
     }
 
+    @Test
+    fun aHeldReadingReachesTheWatchsOwnStorage() {
+        bridgeField.set(HistoryRepositoryAccess, null)
+        followed(609)
+        live(636)
+        assertEquals(636, heldLiveId())
+        // Its successor is due by the time the missing records are in.
+        @Suppress("UNCHECKED_CAST")
+        (field("ct3ProvisionalHistory").get(manager) as MutableMap<Int, Long>).compute(636) { _, at -> at!! - 2 * RECORD_MS }
+
+        AnytimeMirrorTestNatives.acceptWrite = false
+        pulled(610..635)
+        assertTrue("not saved, so still to do", 636 in AnytimeRegistry.loadCt3ProvisionalHistory(Applic.app, ID))
+        AnytimeMirrorTestNatives.acceptWrite = true
+        call("finishHistoryBackfill", false, false)
+        assertEquals(complete.getValue(636), AnytimeMirrorTestNatives.historyValues.last() * 10f, 0.1f)
+        assertEquals(-1, heldLiveId())
+        assertTrue(AnytimeRegistry.loadCt3ProvisionalHistory(Applic.app, ID).isEmpty())
+    }
+
+    @Test
+    fun aReadingDoesNotSaveThePreviousCodeOverANewOne() {
+        followed(699)
+        val newCode = "B120900000000150070X9"
+        AnytimeRegistry.addSensor(
+            Applic.app, "SN9900000001", ADDRESS, "SN9900000001", newCode, connectNow = false,
+        )
+        // Before the setup screen gets to reconnecting it.
+        live(700)
+        assertEquals(newCode, AnytimeRegistry.loadQrContent(Applic.app, ID))
+        assertEquals(1.5f, AnytimeRegistry.loadKValue(Applic.app, ID), 0f)
+        assertEquals(1.5f, (field("qr").get(manager) as AnytimeQrCalibration).k, 0f)
+    }
+
+    /** As if nothing had been missing, whichever record the held reading had used it on. */
+    @Test
+    fun aFingerstickEnteredDuringAGapCountsAsInTheFullHistory() {
+        for (delivered in listOf(true, false)) {
+            val entered = AnytimeReferenceCalibrationRecord(700, 1400, acceptedAtMs = 1L)
+            val known = if (delivered) session else session.filter { it.glucoseId != 700 }
+            val full = AnytimeAlgorithm.computeCt3History(
+                "fingerstick-$delivered", known.filter { it.glucoseId <= 730 }, 0, AnytimeQr.parse("B120900000000128070X9")!!,
+                AnytimeConstants.resolveFamily("SN9900000001"), listOf(entered),
+            ).mapValues { it.value.mgdl }
+            followed(699)
+            field("lastReferenceBgMgdlTimes10").setInt(manager, 1400)
+            field("lastReferenceBgGlucoseId").setInt(manager, 700)
+            field("referenceCalibrationRecords").set(manager, listOf(entered))
+
+            live(701)
+            assertEquals(701, heldLiveId())
+            assertEquals("used on the held one", 701, AnytimeAlgorithm.ct3ReferenceUsedAt(ID, 700))
+            if (delivered) pulled(700..700) else call("finishHistoryBackfill", false, false)
+            for (id in 702..715) if (delivered) live(id) else liveWithoutDelivery(id)
+            assertTrue("used: ${full.getValue(715)}", abs(full.getValue(715) - complete.getValue(715)) > 10f)
+            assertEquals("delivered: $delivered", full.getValue(715), newestRow().second, 0f)
+            assertEquals(
+                "the record it is replayed on", if (delivered) 700 else 701,
+                AnytimeRegistry.loadReferenceBgHistory(Applic.app, ID).single().appliedGlucoseId,
+            )
+
+            stop()
+            start()
+            live(716)
+            assertEquals("after a restart, delivered: $delivered", full.getValue(716), newestRow().second, 0f)
+            tearDown()
+            rows.clear()
+            setUp()
+        }
+    }
+
     /** The next request of the running pull, or null once it has ended. */
     private fun nextRequest(): Int? {
         field("historyPullInFlight").setBoolean(manager, false)
@@ -449,6 +520,18 @@ class AnytimeCt3MissingRecordsTests {
         assertEquals(1, scheduledAlarms().size)
         val at = scheduledAlarms().single().triggerAtMs
         assertTrue("$at", abs(at - lastReading - Notify.glucosetimeout) <= 30_000L)
+    }
+
+    @Test
+    fun anOverdueOutageKeepsItsStart() {
+        AnytimeMirrorTestNatives.lossAlarm = true
+        val lastReading = System.currentTimeMillis() - 7_200_000L
+        lastFound.setLong(null, lastReading)
+        live(700)
+        assertEquals("no new waiting time", emptyList<String>(), events)
+        assertEquals(lastReading, lastFound.getLong(null))
+        val at = scheduledAlarms().single().triggerAtMs - System.currentTimeMillis()
+        assertTrue("$at", at in 0..Notify.glucosetimeout + 30_000L)
     }
 
     @Test

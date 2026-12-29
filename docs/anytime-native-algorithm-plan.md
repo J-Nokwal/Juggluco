@@ -823,7 +823,9 @@ Implemented:
   states would settle on the same wrong level. Held values reach neither Room, the native mirror,
   the display, alerts nor sharing, and the extra states are never stored. No timeout releases one.
   The newest is published as live once it is reliable, if its successor is not due yet. The
-  loss-of-signal alarm keeps counting, also for a sensor that has had no reading yet.
+  loss-of-signal alarm keeps counting, also for a sensor that has had no reading yet, and held
+  readings do not restart one that is overdue. A watch has no Room, so there the readings
+  that become reliable later go straight into native storage.
   Cost if a gap is never filled (60 simulated sessions per gap, 301 readings each, limits 55, 70, 180
   and 250): after 8 missing records the first reading comes back after a median of 18 records (54
   min), and of 111 lows 76 were shown on time, 29 late and 6 never. After 20 missing it is 32

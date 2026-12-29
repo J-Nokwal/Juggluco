@@ -140,15 +140,18 @@ fun AnytimeSetupWizard(
         scope.launch {
             try {
                 val normalizedQr = qrValidation.normalizedQr
-                val sensorId = AnytimeRegistry.addSensor(
-                    context = context,
-                    displayName = candidate.displayName.ifBlank { null },
-                    address = candidate.address,
-                    deviceName = candidate.displayName.ifBlank { null },
-                    qrCodeContent = normalizedQr,
-                    connectNow = false,
-                    joinRunning = joinRunning,
-                )
+                // Off the main thread: it waits for a calculation that is running for this sensor.
+                val sensorId = withContext(Dispatchers.IO) {
+                    AnytimeRegistry.addSensor(
+                        context = context,
+                        displayName = candidate.displayName.ifBlank { null },
+                        address = candidate.address,
+                        deviceName = candidate.displayName.ifBlank { null },
+                        qrCodeContent = normalizedQr,
+                        connectNow = false,
+                        joinRunning = joinRunning,
+                    )
+                }
                 if (sensorId == null) {
                     Toast.makeText(
                         context,

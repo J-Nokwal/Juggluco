@@ -50,6 +50,7 @@ import java.util.UUID
 import kotlin.math.roundToInt
 import tk.glucodata.Applic
 import tk.glucodata.CurrentDisplaySource
+import tk.glucodata.HistoryRepositoryAccess
 import tk.glucodata.Log
 import tk.glucodata.Natives
 import tk.glucodata.NightscoutUploadWake
@@ -831,6 +832,15 @@ class AnytimeBleManager(
                 )
             )
         }
+    }
+
+    /**
+     * Runs [save], which changes what is saved for this sensor, and loads the result. A reading
+     * that comes in meanwhile must not save the state from before over it.
+     */
+    fun reloadAfter(context: Context, save: () -> Unit) = synchronized(calibrationLock) {
+        save()
+        restoreFromPersistence(context)
     }
 
     private fun persistAlgorithmState(): Unit = synchronized(calibrationLock) {
@@ -4589,7 +4599,8 @@ class AnytimeBleManager(
             results[id]?.takeIf { id != liveId }?.let { commitReading(it, sampleMs, Applic.app, live = false, history = true) }
         }
         val queued = historyRoomImportBuffer.pendingIds()
-        val stored = flushPendingHistoryRoomImports()
+        // The watch has no Room. There a live reading that was held back would otherwise be lost.
+        val stored = flushPendingHistory(nativeOnly = !HistoryRepositoryAccess.isRegistered())
         if (isRetired) return
         liveId?.let { commitReading(results.getValue(it), wanted.getValue(it), Applic.app, live = true, history = false) }
         // Not queued: nothing to store, such as during warm-up.
@@ -5387,19 +5398,20 @@ class AnytimeBleManager(
      * the uploader cursor when they fill a gap, so one wake covers the whole batch.
      */
     @Synchronized
-    private fun mirrorHistoryBatchIntoNative(items: List<AnytimePendingHistoryRoomImport>) {
-        val name = SerialNumber ?: return
+    /** @return how many native storage took. */
+    private fun mirrorHistoryBatchIntoNative(items: List<AnytimePendingHistoryRoomImport>): Int {
+        val name = SerialNumber ?: return 0
         // Room has already accepted this batch. Finish mirroring through a
         // temporary pause, including ownership release. Full removal retires
         // the callback and can delete the native files.
-        if (isRetired) return
+        if (isRetired) return 0
         val valid = items.filter {
             it.reading.timestampMs / 1000L > 0L &&
                     it.reading.storageGlucoseMgdl.isFinite() &&
                     it.reading.storageGlucoseMgdl > 0f
         }
-        if (valid.isEmpty()) return
-        runCatching {
+        if (valid.isEmpty()) return 0
+        return runCatching {
             val firstSampleSec = valid.first().reading.timestampMs / 1000L
             val startSec = when {
                 sensorStartAtMs > 0L -> sensorStartAtMs / 1000L
@@ -5430,7 +5442,8 @@ class AnytimeBleManager(
             if (!stop && dataptr == 0L) {
                 dataptr = runCatching { Natives.getdataptr(name) }.getOrDefault(0L)
             }
-        }.onFailure { Log.stack(TAG, "mirrorHistoryBatchIntoNative", it) }
+            stored
+        }.onFailure { Log.stack(TAG, "mirrorHistoryBatchIntoNative", it) }.getOrDefault(0)
     }
 
     // Guards declareNativeLifetime against repeating on every mirrored reading. Keyed by
@@ -5570,7 +5583,9 @@ class AnytimeBleManager(
     }
 
     /** @return the glucose ids that reached Room. */
-    private fun flushPendingHistoryRoomImports(): Set<Int> {
+    private fun flushPendingHistoryRoomImports(): Set<Int> = flushPendingHistory(nativeOnly = false)
+
+    private fun flushPendingHistory(nativeOnly: Boolean): Set<Int> {
         val stored = HashSet<Int>()
         if (isRetired) return stored
         val name = SerialNumber ?: return stored
@@ -5579,7 +5594,10 @@ class AnytimeBleManager(
         pending.groupBy { it.source }.forEach { (source, imports) ->
             if (isRetired) return stored
             runCatching {
-                val imported = VirtualGlucoseSensorBridge.importHistory(
+                // Ascending order lets the batch rewind the mirror cursor once, from the
+                // lowest index it touched (backstream/backhistory only ever move backward).
+                val ascending = imports.sortedBy { it.reading.timestampMs }
+                val imported = if (nativeOnly) mirrorHistoryBatchIntoNative(ascending) else VirtualGlucoseSensorBridge.importHistory(
                     sensorSerial = name,
                     readings = imports.map { it.reading },
                     logLabel = "Anytime $source",
@@ -5606,17 +5624,15 @@ class AnytimeBleManager(
                     val raw = imports.lastOrNull()?.rawMgdl ?: Float.NaN
                     Log.i(
                         TAG,
-                        "Imported $imported Anytime $source history points into Room " +
+                        "Imported $imported Anytime $source history points into ${if (nativeOnly) "native storage" else "Room"} " +
                                 "(ids=$firstId..$lastId rawLast=${"%.1f".format(raw)} mg/dL)"
                     )
                     historyRoomImportBuffer.markImported(imports)
                     // Mirror the accepted batch into native storage so history
-                    // reaches the watch mirror and phone↔phone followers. Ascending
-                    // order lets the batch rewind the mirror cursor once, from the
-                    // lowest index it touched (backstream/backhistory only ever move
-                    // backward) — the reconnect-recovery cost that used to justify
+                    // reaches the watch mirror and phone↔phone followers. The single
+                    // rewind avoids the reconnect-recovery cost that used to justify
                     // skipping native for history entirely.
-                    mirrorHistoryBatchIntoNative(imports.sortedBy { it.reading.timestampMs })
+                    if (!nativeOnly) mirrorHistoryBatchIntoNative(ascending)
                 }
             }.onFailure { Log.stack(TAG, "flushPendingHistoryRoomImports", it) }
         }
