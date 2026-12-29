@@ -72,6 +72,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
@@ -535,14 +536,15 @@ private fun ReadinessRow(
     val label = stringResource(status.labelRes())
     val foreground = when (status) {
         CgmReadinessStatus.Critical -> colors.onErrorContainer
-        CgmReadinessStatus.Ready -> colors.onSurfaceVariant
+        CgmReadinessStatus.Ready -> lerp(colors.onSurfaceVariant, accent, 0.4f)
+            .copy(alpha = 0.85f).semanticReadableOn(container)
         else -> colors.onSurface
     }.readableOn(container, colors.onSurface)
     val supporting = if (critical) foreground.copy(alpha = 0.9f) else colors.onSurfaceVariant
     val rowColors = ListItemDefaults.segmentedColors(
         containerColor = container,
         contentColor = foreground,
-        leadingContentColor = if (ready) foreground else accent.semanticReadableOn(container, minRatio = 3f),
+        leadingContentColor = accent.copy(alpha = if (ready) 0.8f else 1f).semanticReadableOn(container, minRatio = 3f),
         trailingContentColor = colors.onSurfaceVariant.copy(alpha = 0.6f).semanticReadableOn(container, minRatio = 3f),
         supportingContentColor = supporting.readableOn(container, foreground),
     )
@@ -596,8 +598,8 @@ private fun CgmReadinessStatus.containerColor(): Color {
             .compositeOver(colors.surfaceContainerHigh)
         CgmReadinessStatus.Advisory -> colors.secondaryContainer
         CgmReadinessStatus.Inactive -> colors.surfaceContainerHigh
-        CgmReadinessStatus.Ready -> StatusPalette.success().copy(alpha = 0.06f)
-            .compositeOver(colors.surfaceContainer)
+        CgmReadinessStatus.Ready -> StatusPalette.success().copy(alpha = 0.14f)
+            .compositeOver(colors.surfaceContainerLow)
     }
 }
 
