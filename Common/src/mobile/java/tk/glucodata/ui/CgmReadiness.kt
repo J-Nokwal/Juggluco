@@ -88,6 +88,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.NavController
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import tk.glucodata.ui.components.IconTile
 import tk.glucodata.Natives
 import tk.glucodata.R
@@ -165,11 +167,40 @@ private fun android.content.SharedPreferences.Editor.dismissReadinessEverywhere(
         .putString(DISMISS_SETUP, snapshot.signature)
 }
 
+@Volatile
+private var cachedReadinessSnapshotDefault: CgmReadinessSnapshot? = null
+
+internal suspend fun warmCgmReadinessSnapshot(context: Context) {
+    val appContext = context.applicationContext
+    cachedReadinessSnapshotDefault = withContext(Dispatchers.IO) {
+        buildCgmReadinessSnapshot(appContext)
+    }
+}
+
+@Composable
+private fun rememberAsyncCgmReadinessSnapshot(
+    context: Context,
+    refreshTick: Int,
+): CgmReadinessSnapshot? {
+    val appContext = context.applicationContext
+    var snapshot by remember { mutableStateOf(cachedReadinessSnapshotDefault) }
+    LaunchedEffect(appContext, refreshTick) {
+        val built = withContext(Dispatchers.IO) {
+            buildCgmReadinessSnapshot(appContext)
+        }
+        cachedReadinessSnapshotDefault = built
+        snapshot = built
+    }
+    return snapshot
+}
+
 @Composable
 fun CgmReadinessScreen(navController: NavController) {
     val context = LocalContext.current
     var refreshTick by remember { mutableIntStateOf(0) }
-    val snapshot = remember(refreshTick) { buildCgmReadinessSnapshot(context) }
+    val snapshot = remember(refreshTick) {
+        buildCgmReadinessSnapshot(context).also { cachedReadinessSnapshotDefault = it }
+    }
     val actionHandler = rememberCgmReadinessActionHandler { refreshTick++ }
 
     RefreshReadinessOnResume { refreshTick++ }
@@ -222,8 +253,8 @@ fun SensorsCgmReadinessBanner(
 ) {
     val context = LocalContext.current
     var refreshTick by remember { mutableIntStateOf(0) }
-    val snapshot = remember(refreshTick) { buildCgmReadinessSnapshot(context) }
-    val items = snapshot.attentionItems
+    val snapshot = rememberAsyncCgmReadinessSnapshot(context, refreshTick)
+    val items = snapshot?.attentionItems.orEmpty()
     val prefs = remember(context) { context.getSharedPreferences(CGM_READINESS_PREFS, Context.MODE_PRIVATE) }
     var dismissedSignature by remember { mutableStateOf(prefs.getString(DISMISS_SENSORS, null)) }
     val actionHandler = rememberCgmReadinessActionHandler { refreshTick++ }
@@ -232,29 +263,31 @@ fun SensorsCgmReadinessBanner(
     ClearDismissalWhenReady(
         prefs = prefs,
         key = DISMISS_SENSORS,
-        shouldClear = items.isEmpty(),
+        shouldClear = snapshot != null && items.isEmpty(),
         dismissedSignature = dismissedSignature,
         onCleared = { dismissedSignature = null }
     )
 
     AnimatedVisibility(
-        visible = items.isNotEmpty() && dismissedSignature != snapshot.signature,
+        visible = snapshot != null && items.isNotEmpty() && dismissedSignature != snapshot.signature,
         enter = fadeIn() + expandVertically(),
         exit = fadeOut() + shrinkVertically(),
         modifier = modifier
     ) {
-        CgmReadinessSummaryCard(
-            title = stringResource(R.string.cgm_readiness_title),
-            snapshot = snapshot,
-            items = items,
-            maxVisibleItems = 3,
-            onDismiss = {
-                prefs.edit().dismissReadinessEverywhere(snapshot).apply()
-                dismissedSignature = snapshot.signature
-            },
-            onOpenReadiness = onOpenReadiness,
-            onAction = actionHandler
-        )
+        snapshot?.let { current ->
+            CgmReadinessSummaryCard(
+                title = stringResource(R.string.cgm_readiness_title),
+                snapshot = current,
+                items = items,
+                maxVisibleItems = 3,
+                onDismiss = {
+                    prefs.edit().dismissReadinessEverywhere(current).apply()
+                    dismissedSignature = current.signature
+                },
+                onOpenReadiness = onOpenReadiness,
+                onAction = actionHandler
+            )
+        }
     }
 }
 
@@ -265,8 +298,8 @@ fun DashboardCgmReadinessBanner(
 ) {
     val context = LocalContext.current
     var refreshTick by remember { mutableIntStateOf(0) }
-    val snapshot = remember(refreshTick) { buildCgmReadinessSnapshot(context) }
-    val items = snapshot.criticalItems
+    val snapshot = rememberAsyncCgmReadinessSnapshot(context, refreshTick)
+    val items = snapshot?.criticalItems.orEmpty()
     val prefs = remember(context) { context.getSharedPreferences(CGM_READINESS_PREFS, Context.MODE_PRIVATE) }
     var dismissedSignature by remember { mutableStateOf(prefs.getString(DISMISS_DASHBOARD, null)) }
     val actionHandler = rememberCgmReadinessActionHandler { refreshTick++ }
@@ -275,30 +308,32 @@ fun DashboardCgmReadinessBanner(
     ClearDismissalWhenReady(
         prefs = prefs,
         key = DISMISS_DASHBOARD,
-        shouldClear = items.isEmpty(),
+        shouldClear = snapshot != null && items.isEmpty(),
         dismissedSignature = dismissedSignature,
         onCleared = { dismissedSignature = null }
     )
 
     AnimatedVisibility(
-        visible = items.isNotEmpty() && dismissedSignature != snapshot.criticalSignature,
+        visible = snapshot != null && items.isNotEmpty() && dismissedSignature != snapshot.criticalSignature,
         enter = fadeIn() + expandVertically(),
         exit = fadeOut() + shrinkVertically(),
         modifier = modifier
     ) {
-        CgmReadinessSummaryCard(
-            title = stringResource(R.string.cgm_readiness_dashboard_title),
-            snapshot = snapshot,
-            items = items,
-            maxVisibleItems = 3,
-            onDismiss = {
-                prefs.edit().dismissReadinessEverywhere(snapshot).apply()
-                dismissedSignature = snapshot.criticalSignature
-            },
-            onOpenReadiness = onOpenReadiness,
-            onAction = actionHandler,
-            elevated = true
-        )
+        snapshot?.let { current ->
+            CgmReadinessSummaryCard(
+                title = stringResource(R.string.cgm_readiness_dashboard_title),
+                snapshot = current,
+                items = items,
+                maxVisibleItems = 3,
+                onDismiss = {
+                    prefs.edit().dismissReadinessEverywhere(current).apply()
+                    dismissedSignature = current.criticalSignature
+                },
+                onOpenReadiness = onOpenReadiness,
+                onAction = actionHandler,
+                elevated = true
+            )
+        }
     }
 }
 
