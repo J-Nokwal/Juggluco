@@ -809,6 +809,20 @@ Implemented:
   counted towards the baseline. (9) The trend spans the whole ring, not one record, and a
   fingerstick is not taken while glucose falls fast. Errors 0x0c and 0x0e did not occur in these
   sessions, and none of this has been compared on a real sensor.
+- 2026-12-29: **CT3 readings that missing records could change are held back** (approved by the
+  maintainer for joining a running sensor and for gaps). Where records are missing, two more
+  states are fed a straight line across the gap, 3 % per record away from a known one lower
+  and higher, at most -40 % and +60 %. A value is used only while the three agree within 5 mg/dL or 5 %.
+  Without the start of the session (more than 3 records) nothing is used until it is loaded: all
+  three would settle on the same wrong level. Held values reach neither Room, the native mirror,
+  the display, alerts nor sharing; the assumed records are never stored. No timeout releases one.
+  They are computed again when a pull ends, and the newest is then published as live if its
+  successor is not due yet. While live readings are held, missing records are asked for up to 3
+  times per connection without progress, a pull stops after 5 unanswered requests, and the
+  loss-of-signal state stays on. In 60 simulated sessions per case, the first reading after a gap
+  was up to 6 mg/dL off after 1 missing record, 44 after 3, 128 after 10 and 174 after 60. Of the
+  values that pass the check, 99 % were within 1, 1, 2 and 6 mg/dL (worst 5, 11, 12 and 23). The first
+  reading passed in 59, 46, 0 and 12 of the 60. Not seen on hardware.
 - 2026-12-28: **SN99 connection, seen on a V1300 transmitter (Android 12).** The sensor opens
   its own MTU exchange (247) on connecting; discovering on that callback is dropped by the
   stack. Init (0x06) restarts a worn sensor at record 0 with a new warm-up, so adding one
@@ -817,3 +831,5 @@ Implemented:
   A running sensor answered `11 00 01 00 00 00 00 00 00 04 1A 00 22 52` (byte 2 = bound)
   on a reconnect and its record ids carried on. Joining from a second phone, and the reply
   of a sensor that is not running, have not been seen on hardware.
+  Only a whole 14-byte reply with a valid checksum and 0 in byte 2 counts as "not running" and
+  starts a session; otherwise the app reconnects and asks again.

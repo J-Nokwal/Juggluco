@@ -1,0 +1,362 @@
+package tk.glucodata.drivers.anytime
+
+import android.os.HandlerThread
+import java.lang.reflect.Proxy
+import java.util.TreeMap
+import kotlin.concurrent.thread
+import kotlin.math.abs
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import tk.glucodata.Applic
+import tk.glucodata.GlucoseAlarmHandler
+import tk.glucodata.HistoryRepositoryAccess
+import tk.glucodata.HistoryRepositoryBridge
+import tk.glucodata.IntegratedStockBaseline
+import tk.glucodata.Notify
+import tk.glucodata.R
+import tk.glucodata.SensorBluetooth
+import tk.glucodata.SuperGattCallback
+
+/** The one id [AnytimeMirrorTestNatives] accepts. */
+private const val ID = "AABBCCDDEE01"
+private const val ADDRESS = "AA:BB:CC:DD:EE:01"
+private const val RECORD_MS = 180_000L
+
+/** A CT3 value that missing records could change is neither shown, alarmed on, shared nor stored. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = AnytimeMirrorTestApp::class, shadows = [AnytimeMirrorTestNatives::class])
+class AnytimeCt3MissingRecordsTests {
+    private lateinit var manager: AnytimeBleManager
+    private val rows = TreeMap<Long, Float>()
+    private var roomWorks = true
+    private var previousBridge: Any? = null
+    private val bridgeField = HistoryRepositoryAccess::class.java.getDeclaredField("bridge").apply { isAccessible = true }
+
+    /** Level at 12 nA (113 mg/dL), except for a meal from 610 to 660. */
+    private val session = (0..760).map { id ->
+        val meal = if (id in 610..660) 14f * kotlin.math.sin((id - 610) / 50f * Math.PI.toFloat()) else 0f
+        AnytimeRawRecord(0, id, 12f + meal, 12f + meal, 33f, ByteArray(0))
+    }
+
+    /** What each record reads when none is missing. */
+    private val complete by lazy {
+        AnytimeAlgorithm.computeCt3History(
+            "complete", session, 0, AnytimeQr.parse("B120900000000128070X9")!!,
+            AnytimeConstants.resolveFamily("SN9900000001"), emptyList(),
+        ).mapValues { it.value.mgdl }
+    }
+
+    private val events get() = AnytimeMirrorTestNatives.events
+
+    @Before
+    fun setUp() {
+        Applic.app = RuntimeEnvironment.getApplication() as Applic
+        AnytimeMirrorTestNatives.removed = false
+        AnytimeMirrorTestNatives.acceptWrite = true
+        events.clear()
+        Notify.pureglucoseformat = "%.0f"
+        SuperGattCallback.glucosealarms = object : GlucoseAlarmHandler {
+            override fun handlealarm() = Unit
+            override fun setLossAlarm() = Unit
+            override fun setagealarm(numsec: Long, showtime: Long) {
+                events += "publish"
+            }
+        }
+        previousBridge = bridgeField.get(HistoryRepositoryAccess)
+        HistoryRepositoryAccess.register(
+            Proxy.newProxyInstance(
+                HistoryRepositoryBridge::class.java.classLoader, arrayOf(HistoryRepositoryBridge::class.java),
+            ) { _, _, args ->
+                if (roomWorks) (args[1] as LongArray).zip((args[2] as FloatArray).toList()).forEach { (at, mgdl) -> rows[at] = mgdl }
+                roomWorks
+            } as HistoryRepositoryBridge,
+        )
+        AnytimeRegistry.addSensor(
+            Applic.app, "SN9900000001", ADDRESS, "SN9900000001", "B120900000000128070X9", connectNow = false,
+        )
+        start()
+    }
+
+    @After
+    fun tearDown() {
+        stop()
+        AnytimeRegistry.removeSensor(Applic.app, ID)
+        bridgeField.set(HistoryRepositoryAccess, previousBridge)
+        SuperGattCallback.glucosealarms = null
+        Applic.app = null
+    }
+
+    private fun start() {
+        manager = AnytimeBleManager(ID, 0L)
+        manager.restoreFromPersistence(Applic.app)
+        SensorBluetooth.gattcallbacks.add(manager)
+        val phase = field("phase")
+        phase.set(manager, phase.type.enumConstants.first { it.toString() == "STREAMING" })
+    }
+
+    private fun stop() {
+        SensorBluetooth.gattcallbacks.remove(manager)
+        manager.setPause(true)
+        (field("handlerThread").get(manager) as HandlerThread).quit()
+    }
+
+    private fun field(name: String) = AnytimeBleManager::class.java.getDeclaredField(name).apply { isAccessible = true }
+
+    private fun call(name: String, vararg args: Any) =
+        AnytimeBleManager::class.java.declaredMethods.single { it.name == name && it.parameterCount == args.size }
+            .apply { isAccessible = true }.invoke(manager, *args)
+
+    private fun live(id: Int) = call("processRawRecords", listOf(session[id]), true)
+
+    /** Records [ids] arrive in one pull that then ends. */
+    private fun pulled(ids: Iterable<Int>, complete: Boolean = true) {
+        field("historyBackfillActive").setBoolean(manager, true)
+        field("historyBackfillReason").set(manager, "post-init")
+        ids.chunked(15).forEach { chunk -> call("processRawRecords", chunk.map(session::get), false) }
+        call("finishHistoryBackfill", complete, false)
+    }
+
+    /** Followed from the start up to [last], as if by live readings and pulls alike. */
+    private fun followed(last: Int) {
+        // Dates the session, so that nothing here falls into the warm-up.
+        val start = System.currentTimeMillis() - (last + 1) * RECORD_MS
+        for (name in listOf("glucoseTimelineStartAtMs", "sensorStartAtMs")) field(name).setLong(manager, start)
+        pulled(0..last)
+        // The pulls that follow the first live reading are over.
+        for (name in listOf("freshPostLiveBackfillStarted", "freshOlderBackfillStarted")) field(name).setBoolean(manager, true)
+        events.clear()
+    }
+
+    private fun heldLiveId() = field("ct3HeldLiveId").getInt(manager)
+
+    private fun pullsStarted(): Boolean = field("historyBackfillActive").getBoolean(manager)
+
+    /** The current reading, by when it was measured. */
+    private fun newestRow() = rows.lastEntry()!!.toPair()
+
+    private fun assertNothingShown(what: String) {
+        assertEquals(what, emptyList<String>(), events.filter { it == "publish" || it == "write" })
+        assertTrue(what, rows.keys.none { it > System.currentTimeMillis() - RECORD_MS / 2 })
+    }
+
+    @Test
+    fun joiningARunningSensorShowsNothingUntilItsHistoryIsIn() {
+        live(700)
+
+        assertNothingShown("the first reading, computed cold")
+        assertEquals(700, heldLiveId())
+        assertEquals(0L, field("lastGlucoseAtMs").getLong(manager))
+        assertTrue(manager.getDetailedBleStatus().startsWith(Applic.app.getString(R.string.anytime_status_missing_records)))
+
+        pulled(677..700)
+        assertNothingShown("the last 24 records only")
+        assertEquals(700, heldLiveId())
+
+        pulled(0..676)
+        assertEquals(listOf("publish"), events.filter { it == "publish" })
+        assertTrue("write" in events)
+        assertEquals(complete.getValue(700), newestRow().second, 0.1f)
+        assertEquals(-1, heldLiveId())
+        assertFalse(manager.getDetailedBleStatus().startsWith(Applic.app.getString(R.string.anytime_status_missing_records)))
+        assertTrue(AnytimeRegistry.loadCt3ProvisionalHistory(Applic.app, ID).isEmpty())
+    }
+
+    @Test
+    fun aReadingAfterAGapWaitsForTheRecordsItNeeds() {
+        followed(609)
+
+        live(636) // The meal is at its height; the last known record was before it.
+
+        assertNothingShown("limited to one step up from before the meal")
+        assertEquals(636, heldLiveId())
+        assertTrue("asks for what is missing", pullsStarted())
+
+        pulled(610..635)
+        assertEquals(1, events.count { it == "publish" })
+        assertEquals(complete.getValue(636), newestRow().second, 0.1f)
+        assertTrue("well above the start of the meal", newestRow().second > 180f)
+    }
+
+    @Test
+    fun aGapThatDoesNotMatterHoldsNothingBack() {
+        followed(699)
+        live(701)
+        assertEquals(-1, heldLiveId())
+        assertEquals(listOf("publish"), events.filter { it == "publish" })
+        assertEquals(complete.getValue(701), newestRow().second, 2f)
+    }
+
+    @Test
+    fun aReadingIsShownAgainAsSoonAsTheGapNoLongerMatters() {
+        followed(660)
+        val firstShown = (671..760).first { live(it); heldLiveId() < 0 }
+        assertTrue("held at first, shown at $firstShown", firstShown in 672..680)
+        assertEquals(complete.getValue(firstShown), newestRow().second, 6f)
+        assertTrue("without the missing records", AnytimeRegistry.loadCt3ProvisionalHistory(Applic.app, ID).isNotEmpty())
+    }
+
+    @Test
+    fun withoutTheStartOfTheSessionNoTimeoutReleasesAReading() {
+        for (id in 640..760) {
+            live(id)
+            // A pull ends without anything, as if the sensor no longer had them.
+            if (pullsStarted()) call("finishHistoryBackfill", false, false)
+        }
+        assertNothingShown("four hours of live readings")
+        assertEquals(760, heldLiveId())
+        assertTrue(rows.isEmpty())
+        assertEquals("none is lost", 121, AnytimeRegistry.loadCt3ProvisionalHistory(Applic.app, ID).size)
+
+        pulled(0..639)
+        assertEquals("all of them once it does", 760 - 20 + 1, rows.size)
+        assertEquals(complete.getValue(760), newestRow().second, 0.1f)
+    }
+
+    @Test
+    fun missingRecordsAreOnlyAskedForAFewTimesWithoutAnyAnswer() {
+        var pulls = 0
+        for (id in 700..720) {
+            live(id)
+            if (!pullsStarted()) continue
+            pulls++
+            call("finishHistoryBackfill", false, false)
+        }
+        // Besides those that joining itself starts.
+        assertEquals(3, pulls)
+        assertEquals(720, heldLiveId())
+
+        // A new connection may ask again.
+        call("beginGattSession")
+        live(721)
+        assertTrue(pullsStarted())
+    }
+
+    @Test
+    fun aSensorThatDoesNotAnswerIsNotAskedForever() {
+        followed(609)
+        live(636)
+        val timeout = field("historyPullTimeoutRunnable").get(manager) as Runnable
+        var timeouts = 0
+        while (pullsStarted() && timeouts < 50) {
+            field("historyPullInFlight").setBoolean(manager, true)
+            timeout.run()
+            timeouts++
+        }
+        assertEquals(5, timeouts)
+        assertNothingShown("after the timeouts")
+        assertEquals(636, heldLiveId())
+    }
+
+    @Test
+    fun theLossOfSignalStateStaysActiveWhileReadingsAreHeldBack() {
+        followed(609)
+        val status = SuperGattCallback::class.java.getDeclaredField("constatstatusstr").apply { isAccessible = true }
+        live(610)
+        field("streamingSinceMs").setLong(manager, System.currentTimeMillis() - 3_600_000L)
+        assertTrue(manager.reconnect(System.currentTimeMillis()))
+        assertFalse("shown readings", "signal" in status.get(manager).toString().lowercase())
+
+        live(636)
+        // The alarm goes by the last reading and asks for a reconnect; the link itself is fine.
+        assertTrue(manager.reconnect(System.currentTimeMillis()))
+        assertTrue(status.get(manager).toString(), "signal" in status.get(manager).toString().lowercase())
+    }
+
+    @Test
+    fun heldReadingsAreStillStoredAfterARestart() {
+        live(700)
+        pulled(677..700)
+        stop()
+        start()
+        pulled(0..676)
+        assertEquals(701 - 20, rows.size)
+        (0..700).filter { it >= 677 }.forEach { id ->
+            assertEquals("record $id", complete.getValue(id), rows.values.toList()[id - 20], 0.1f)
+        }
+    }
+
+    @Test
+    fun recordsPulledBehindTheFirstLiveReadingAreStored() {
+        followed(650)
+        val before = rows.size
+        // A reconnect: the pull is open-ended, and the live reading overtakes it.
+        field("historyBackfillReason").set(manager, "post-reset(reconnect)")
+        field("historyBackfillActive").setBoolean(manager, true)
+        field("historyBackfillStartedAfterGlucoseId").setInt(manager, 650)
+        field("historyStopBeforeId").setInt(manager, Int.MAX_VALUE)
+        live(662)
+        call("processRawRecords", session.subList(651, 663), false)
+        call("finishHistoryBackfill", true, false)
+        assertEquals("651 to 662", before + 12, rows.size)
+    }
+
+    @Test
+    fun whetherARepairedReadingWasAtTheFloorSurvivesARestart() {
+        val low = session.map { it.copy(iwNa = 3f, ibNa = 3f) }
+        fun records(ids: IntRange) = ids.chunked(15).forEach { chunk -> call("processRawRecords", chunk.map(low::get), false) }
+        call("processRawRecords", listOf(low[700]), true)
+        val at = System.currentTimeMillis()
+        records(677..700)
+        records(0..676)
+        call("finishHistoryBackfill", true, false)
+        assertTrue(IntegratedStockBaseline.isAtFloor(ID, at))
+        assertTrue(AnytimeRegistry.loadCt3ProvisionalHistory(Applic.app, ID).isEmpty())
+
+        stop()
+        (IntegratedStockBaseline::class.java.getDeclaredField("byKey").apply { isAccessible = true }.get(null) as MutableMap<*, *>).clear()
+        start()
+
+        assertTrue(IntegratedStockBaseline.isAtFloor(ID, at))
+        assertTrue(IntegratedStockBaseline.stockAt(ID, at).isNaN())
+    }
+
+    @Test
+    fun aRepairThatCouldNotBeStoredIsNotForgotten() {
+        live(700)
+        pulled(677..700)
+        roomWorks = false
+        pulled(0..676)
+        roomWorks = true
+        assertEquals(23, AnytimeRegistry.loadCt3ProvisionalHistory(Applic.app, ID).size)
+        live(701)
+        assertTrue(AnytimeRegistry.loadCt3ProvisionalHistory(Applic.app, ID).isEmpty())
+        assertEquals(complete.getValue(690), rows.values.elementAt(rows.size - 1 - (701 - 690)), 0.1f)
+    }
+
+    @Test
+    fun clearingWaitsForARunningCalculationSoThatItCannotUndoIt() {
+        val applied = AnytimeReferenceCalibrationRecord(600, 1400, appliedGlucoseId = 600)
+        field("referenceCalibrationRecords").set(manager, listOf(applied))
+        followed(699)
+        live(700)
+        assertEquals(140f, newestRow().second, 6f)
+
+        val lock = field("calibrationLock").get(manager)
+        val clearing: Thread
+        synchronized(lock) {
+            // A calculation is under way with the fingerstick, and ends by installing its state.
+            clearing = thread { manager.clearSensorCalibration() }
+            val deadline = System.currentTimeMillis() + 5_000
+            while (clearing.state != Thread.State.BLOCKED && System.currentTimeMillis() < deadline) Thread.sleep(5)
+            assertEquals(Thread.State.BLOCKED, clearing.state)
+            AnytimeAlgorithm.catchUpCt3(
+                ID, session.take(701) + session[701], AnytimeQr.parse("B120900000000128070X9")!!,
+                AnytimeConstants.resolveFamily("SN9900000001"), listOf(applied),
+            )
+        }
+        clearing.join(5_000)
+
+        assertEquals(0, AnytimeAlgorithm.ct3ReferenceUsedAt(ID, 600))
+        assertTrue(AnytimeRegistry.loadReferenceBgHistory(Applic.app, ID).isEmpty())
+        live(701)
+        assertTrue("${newestRow().second}", abs(newestRow().second - complete.getValue(701)) < 0.1f)
+    }
+}

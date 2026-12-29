@@ -703,6 +703,7 @@ object AnytimeConstants {
     const val PREF_DEVICE_NAME_PREFIX = "anytime_device_name_"
     const val PREF_TRANSMITTER_VERSION_PREFIX = "anytime_tx_version_"
     const val PREF_BOUND_PREFIX = "anytime_bound_"
+    const val PREF_PENDING_KR_PUSH_PREFIX = "anytime_pending_kr_push_"
     const val PREF_REF_BG_MGDL_TIMES10_PREFIX = "anytime_ref_bg_x10_"
     const val PREF_REF_BG_GLUCOSE_ID_PREFIX = "anytime_ref_bg_id_"
     const val PREF_REF_BG_APPLIED_GLUCOSE_ID_PREFIX = "anytime_ref_bg_applied_id_"

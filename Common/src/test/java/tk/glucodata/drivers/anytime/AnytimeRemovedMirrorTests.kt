@@ -351,7 +351,7 @@ class AnytimeRemovedMirrorTests {
             } finally {
                 quit(before)
             }
-            assertTrue("tail alone: ${stored.single().first()}", stored.single().first() in 140f..170f)
+            assertTrue("held back: the tail alone reads up to 43 % high", stored.isEmpty())
 
             val after = AnytimeBleManager(id, 0L).also { it.restoreFromPersistence(Applic.app) }
             try {
@@ -384,7 +384,7 @@ class AnytimeRemovedMirrorTests {
                 pull(ct3, "post-live-anchor(recent)", ct3Session.filter { it.glucoseId > 676 })
                 pull(ct3, "post-live-anchor(older-background)", ct3Session.filter { it.glucoseId < 100 })
                 finishBackfill(ct3, complete = false)
-                assertEquals("nothing rewritten from 0-99 alone", 2, stored.size)
+                assertEquals("only 20-99: the tail is still held back", listOf(80), stored.map { it.size })
                 assertEquals(24, pendingRepairs(id))
 
                 pull(ct3, "post-reset(reconnect)", ct3Session.filter { it.glucoseId in 100..676 })
@@ -395,57 +395,6 @@ class AnytimeRemovedMirrorTests {
         }
         assertEquals(24, stored.last().size)
         stored.last().forEach { assertEquals(113f, it, 3f) }
-        assertEquals(0, pendingRepairs(id))
-    }
-
-    @Test
-    fun aLiveReadingStoredBeforeTheHistoryWasLoadedIsCorrected() {
-        val id = "AABBCCDDEE0F"
-        val ct3 = ct3Manager(id, "AA:BB:CC:DD:EE:0F")
-        val rows = java.util.TreeMap<Long, Float>()
-        try {
-            withRoomStore({}, onRows = { at, mgdl -> at.forEachIndexed { i, ms -> rows[ms] = mgdl[i] } }) {
-                pull(ct3, "", listOf(ct3Session[700]), push = true)
-                val (liveAt, first) = rows.entries.single().toPair()
-                assertEquals(160f, first, 1f)
-                assertEquals(1, pendingRepairs(id))
-
-                pull(ct3, "post-live-anchor(recent)", ct3Session.filter { it.glucoseId in 677..699 })
-                pull(ct3, "post-live-anchor(older-background)", ct3Session.filter { it.glucoseId <= 676 })
-                finishBackfill(ct3, complete = true)
-
-                assertEquals(113f, rows.getValue(liveAt), 3f)
-                assertEquals("replaced, not added", 1, rows.keys.count { kotlin.math.abs(it - liveAt) < 60_000L })
-            }
-        } finally {
-            quit(ct3)
-        }
-        assertEquals(0, pendingRepairs(id))
-    }
-
-    @Test
-    fun aRepairThatCouldNotBeStoredIsMadeUpForByTheNextReading() {
-        val id = "AABBCCDDEE0C"
-        val ct3 = ct3Manager(id, "AA:BB:CC:DD:EE:0C")
-        val stored = mutableListOf<List<Float>>()
-        var roomWorks = true
-        try {
-            withRoomStore({ if (roomWorks) stored += it.toList() }, accepts = { roomWorks }) {
-                pull(ct3, "post-live-anchor(recent)", ct3Session.filter { it.glucoseId > 676 })
-                pull(ct3, "post-live-anchor(older-background)", ct3Session.filter { it.glucoseId <= 676 })
-                roomWorks = false
-                finishBackfill(ct3, complete = true)
-                assertEquals(2, stored.size)
-                assertEquals(24, pendingRepairs(id))
-
-                roomWorks = true
-                pull(ct3, "", listOf(ct3Session.last().copy(glucoseId = 701)), push = true)
-            }
-        } finally {
-            quit(ct3)
-        }
-        val redone = stored.last { it.size == 24 }
-        redone.forEach { assertEquals(113f, it, 3f) }
         assertEquals(0, pendingRepairs(id))
     }
 
@@ -491,30 +440,6 @@ class AnytimeRemovedMirrorTests {
             val stock = tk.glucodata.IntegratedStockBaseline.stockAt(id, at)
             if (floored) assertTrue(stock.isNaN()) else assertEquals(31f, stock, 0.1f)
         }
-    }
-
-    @Test
-    fun ct3HistoryIsStoredFromTheCt3AlgorithmAndRedoneOnceComplete() {
-        val ct3 = ct3Manager("AABBCCDDEE05", "AA:BB:CC:DD:EE:05")
-        val session = ct3Session
-        val stored = mutableListOf<List<Float>>()
-        try {
-            withRoomStore({ stored += it.toList() }) {
-                pull(ct3, "post-live-anchor(recent)", session.filter { it.glucoseId > 676 })
-                pull(ct3, "post-live-anchor(older-background)", session.filter { it.glucoseId <= 676 })
-                AnytimeBleManager::class.java.getDeclaredMethod("redoProvisionalCt3History")
-                    .apply { isAccessible = true }.invoke(ct3)
-            }
-        } finally {
-            quit(ct3)
-        }
-
-        // 12 nA at K 1.28 is 113 mg/dL once settled; the simple formula made it 280.
-        val (tail, _, redone) = stored
-        assertEquals(24, tail.size)
-        assertTrue("tail alone: ${tail.first()}", tail.first() in 140f..170f)
-        assertEquals(24, redone.size)
-        redone.forEach { assertEquals(113f, it, 3f) }
     }
 
     @Test

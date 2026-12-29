@@ -3811,6 +3811,7 @@ Stlačením OK sa v tomto telefóne vytvorí pripojenie a zobrazí sa QR kód, k
     <string name="sensor_status_streaming_awaiting_data">Streamuje sa (čaká sa na údaje)</string>
     <string name="ottai_status_needs_cloud_bind">Vyžaduje spárovanie s cloudom</string>
     <string name="anytime_status_fetching_history">Načítava sa história %1$d/%2$d</string>
+    <string name="anytime_status_missing_records">Žiadna hodnota: chýbajú skoršie údaje senzora</string>
     <string name="anytime_status_ending_cycle">Ukončuje sa cyklus</string>
     <string name="anytime_status_end_cycle_failed">Cyklus sa nepodarilo ukončiť</string>
     <string name="language_available_title">Dostupné jazyky</string>

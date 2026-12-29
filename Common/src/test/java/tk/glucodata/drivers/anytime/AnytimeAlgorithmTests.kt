@@ -216,6 +216,25 @@ class AnytimeAlgorithmTests {
     }
 
     @Test
+    fun aCt3ValueSaysWhetherMissingRecordsCouldChangeIt() {
+        fun after(sensor: String, missing: IntRange, id: Int, iw: Float): AnytimeAlgorithm.Result {
+            ct3Session.filter { it.glucoseId < id && it.glucoseId !in missing }.forEach { ct3Live(sensor, it) }
+            return ct3Live(sensor, ct3Record(id, iw))
+        }
+        assertFalse(after("ct3-miss-none", IntRange.EMPTY, 700, 12f).needsMissing)
+        assertFalse(after("ct3-miss-one", 699..699, 700, ct3Session[700].iwNa).needsMissing)
+        assertTrue("a meal started meanwhile", after("ct3-miss-rise", 670..699, 700, 26f).needsMissing)
+        assertTrue("half a day", after("ct3-miss-long", 400..639, 640, ct3Session[640].iwNa).needsMissing)
+
+        // Joined late. The value settles, but on a level that nothing here can check.
+        val joined = ct3Session.filter { it.glucoseId >= 20 }.map { ct3Live("ct3-miss-start", it) }
+        assertTrue(joined.all { it.needsMissing })
+        // Loading the start clears it.
+        ct3CatchUp("ct3-miss-start", 900)
+        assertFalse(ct3Live("ct3-miss-start", ct3Session[900]).needsMissing)
+    }
+
+    @Test
     fun ct3HistoryDoesNotDependOnTheOrderItWasPulledIn() {
         val followed = ct3Session.map { ct3Live("ct3-order", it).mgdl }
         fun pull(known: List<AnytimeRawRecord>, from: Int) =

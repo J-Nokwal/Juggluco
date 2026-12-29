@@ -35,6 +35,14 @@ object AnytimeAlgorithm {
     /** 15 minutes at one record every 3 minutes. */
     private const val REFERENCE_MAX_LAG_RECORDS = 5
 
+    // When a CT3 value counts as independent of missing records; see [assumeMissingCt3].
+    private const val CT3_AGREEMENT_MGDL = 5f
+    private const val CT3_AGREEMENT_SHARE = 0.05f
+    private const val CT3_ASSUMED_DRIFT = 0.03f
+    private const val CT3_ASSUMED_DRIFT_DOWN = 0.4f
+    private const val CT3_ASSUMED_DRIFT_UP = 0.6f
+    private const val CT3_START_RECORDS = 3
+
     private const val TAG = AnytimeConstants.TAG
 
     enum class Source { NATIVE, NATIVE_PORT, MODEL, LINEAR }
@@ -79,8 +87,21 @@ object AnytimeAlgorithm {
         /** How many records this state has seen; 0 after a restore, where it is not known. */
         var recordsFed: Int = 0
 
+        var previousRecord: AnytimeRawRecord? = null
+
         /** Fingersticks this state has used, by target id, and the record it used each on. */
         val usedReferences = HashMap<Int, Int>()
+
+        /** It started after the session did, so nothing says how far off it is. */
+        var missesStart: Boolean = false
+
+        /** The same calculation with the missing records assumed low and high; none while none is missing. */
+        var assumed: List<NativePort> = emptyList()
+
+        fun copy() = NativePort(state.copy()).also {
+            it.previousGlucoseId = previousGlucoseId
+            it.usedReferences += usedReferences
+        }
     }
 
     private val nativePorts = java.util.concurrent.ConcurrentHashMap<String, NativePort>()
@@ -199,6 +220,39 @@ object AnytimeAlgorithm {
         references: List<AnytimeReferenceCalibrationRecord>,
     ): Result {
         val rawMgdl = computeLinear(record, calibration.k, calibration.r, family, calibration.voltageFlag).rawMgdl
+        if (record.glucoseId > port.previousGlucoseId + 1) assumeMissingCt3(port, record, calibration)
+        val out = feedCt3(port, record, calibration, references)
+        val possible = port.assumed.map { feedCt3(it, record, calibration, references).mgdl } + out.mgdl
+        val needsMissing = port.missesStart ||
+            possible.max() - possible.min() > maxOf(CT3_AGREEMENT_MGDL, out.mgdl * CT3_AGREEMENT_SHARE)
+
+        val mmol = out.glucose.coerceAtLeast(AnytimeConstants.ALGO_MMOL_FLOOR.toFloat())
+        val mgdlTimes10 = (out.mgdl * 10)
+            .coerceIn(AnytimeConstants.ALGO_MGDL_MIN_TIMES10, AnytimeConstants.ALGO_MGDL_MAX_TIMES10)
+        return Result(
+            glucoseId = record.glucoseId,
+            mmol = mmol,
+            mgdlTimes10 = mgdlTimes10,
+            ibNa = record.ibNa,
+            iwNa = record.iwNa,
+            temperatureC = record.temperatureC,
+            trend = out.trend,
+            errorCode = out.errorCode,
+            warnCode = out.warn,
+            source = Source.NATIVE_PORT,
+            rawMgdl = rawMgdl,
+            atFloor = out.glucose <= AnytimeConstants.CT3_NATIVE_MMOL_FLOOR,
+            needsMissing = needsMissing,
+        )
+    }
+
+    /** One record through one state. */
+    private fun feedCt3(
+        port: NativePort,
+        record: AnytimeRawRecord,
+        calibration: AnytimeQrCalibration,
+        references: List<AnytimeReferenceCalibrationRecord>,
+    ): AnytimeNativeOutput {
         // Once per fingerstick: the port takes the reference as this record's glucose, so
         // attached to every later record as well it would pin the output to that value.
         // One applied before goes on the same record again, or a replay ends up elsewhere.
@@ -225,26 +279,45 @@ object AnytimeAlgorithm {
         val out = AnytimeNativeAlgorithm.process(input(reference), port.state, port.previousGlucoseId)
         // It needs a settled trend, so after a signal error a later record within reach tries again.
         if (out.referenceUsed && reference != null) port.usedReferences[reference.targetGlucoseId] = record.glucoseId
+        if (record.glucoseId > port.previousGlucoseId) port.recordsFed++
         port.previousGlucoseId = record.glucoseId
-        port.recordsFed++
+        port.previousRecord = record
+        return out
+    }
 
-        val mmol = out.glucose.coerceAtLeast(AnytimeConstants.ALGO_MMOL_FLOOR.toFloat())
-        val mgdlTimes10 = (out.mgdl * 10)
-            .coerceIn(AnytimeConstants.ALGO_MGDL_MIN_TIMES10, AnytimeConstants.ALGO_MGDL_MAX_TIMES10)
-        return Result(
-            glucoseId = record.glucoseId,
-            mmol = mmol,
-            mgdlTimes10 = mgdlTimes10,
-            ibNa = record.ibNa,
-            iwNa = record.iwNa,
-            temperatureC = record.temperatureC,
-            trend = out.trend,
-            errorCode = out.errorCode,
-            warnCode = out.warn,
-            source = Source.NATIVE_PORT,
-            rawMgdl = rawMgdl,
-            atFloor = out.glucose <= AnytimeConstants.CT3_NATIVE_MMOL_FLOOR,
-        )
+    /**
+     * Records are missing before [next]. The vendor algorithm just carries on, and depending on
+     * what they held the result is then right or up to 170 mg/dL off. To tell which, two more
+     * states get a straight line across the gap, one lower and one higher by
+     * [CT3_ASSUMED_DRIFT] per record away from a known one. While they and the real state
+     * agree, the missing records do not matter.
+     *
+     * Without the start of the session this says nothing: all three would settle on the same
+     * wrong level. Up to [CT3_START_RECORDS] records there are compared like any other gap.
+     */
+    private fun assumeMissingCt3(port: NativePort, next: AnytimeRawRecord, calibration: AnytimeQrCalibration) {
+        val before = port.previousRecord
+        if (before == null && next.glucoseId > CT3_START_RECORDS) port.missesStart = true
+        if (port.missesStart) return
+        if (port.assumed.isEmpty()) port.assumed = listOf(port.copy(), port.copy())
+        val from = before ?: next
+        val gap = (next.glucoseId - port.previousGlucoseId).toFloat()
+        for (id in port.previousGlucoseId + 1 until next.glucoseId) {
+            val share = (id - port.previousGlucoseId) / gap
+            fun line(value: (AnytimeRawRecord) -> Float) = value(from) + (value(next) - value(from)) * share
+            val fromKnown = if (before == null) next.glucoseId - id else minOf(id - port.previousGlucoseId, next.glucoseId - id)
+            val drift = CT3_ASSUMED_DRIFT * fromKnown
+            val factors = listOf(1f - minOf(CT3_ASSUMED_DRIFT_DOWN, drift), 1f + minOf(CT3_ASSUMED_DRIFT_UP, drift))
+            port.assumed.zip(factors).forEach { (assumed, factor) ->
+                val record = next.copy(
+                    glucoseId = id,
+                    iwNa = line { it.iwNa } * factor,
+                    ibNa = line { it.ibNa } * factor,
+                    temperatureC = line { it.temperatureC },
+                )
+                feedCt3(assumed, record, calibration, references = emptyList())
+            }
+        }
     }
 
     /** Algorithm output. Mirrors the native `DataOutput` where the bundled JNI provides it. */
@@ -279,6 +352,8 @@ object AnytimeAlgorithm {
          * output floor, not a measurement. It says "low" but carries no level to calibrate.
          */
         val atFloor: Boolean = false,
+        /** CT3 only: earlier records are missing that could change this value, so it must not be shown or stored. */
+        val needsMissing: Boolean = false,
     ) {
         val mgdl: Float get() = mgdlTimes10 / 10f
     }

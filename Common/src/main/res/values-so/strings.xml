@@ -3778,6 +3778,7 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="sensor_status_streaming_awaiting_data">Gudbinaya (xog sugaya)</string>
     <string name="ottai_status_needs_cloud_bind">Wuxuu u baahan yahay ku xidhka daruuraha</string>
     <string name="anytime_status_fetching_history">Soo dejinaya taariikhda %1$d/%2$d</string>
+    <string name="anytime_status_missing_records">Akhris ma jiro: xogtii hore ee dareemaha ayaa maqan</string>
     <string name="anytime_status_ending_cycle">Wareegga waa la dhammaynayaa</string>
     <string name="anytime_status_end_cycle_failed">Dhammaynta wareegga way fashilantay</string>
     <string name="language_available_title">Luqadaha la heli karo</string>

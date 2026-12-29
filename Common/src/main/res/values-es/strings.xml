@@ -3862,6 +3862,7 @@ Al tocar OK se generará una conexión en este teléfono y se mostrará un códi
     <string name="sensor_status_streaming_awaiting_data">Transmitiendo (esperando datos)</string>
     <string name="ottai_status_needs_cloud_bind">Requiere vincular en la nube</string>
     <string name="anytime_status_fetching_history">Descargando historial %1$d/%2$d</string>
+    <string name="anytime_status_missing_records">Sin lectura: faltan datos anteriores del sensor</string>
     <string name="anytime_status_ending_cycle">Finalizando ciclo</string>
     <string name="anytime_status_end_cycle_failed">No se pudo finalizar el ciclo</string>
     <string name="language_available_title">Idiomas disponibles</string>

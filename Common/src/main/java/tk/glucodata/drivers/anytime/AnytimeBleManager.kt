@@ -242,8 +242,14 @@ class AnytimeBleManager(
         /** About three days, as many as IntegratedStockBaseline holds. */
         private const val CT3_STOCK_READINGS = 1500
 
-        /** One day of CT3 readings to redo. A record that never arrives would otherwise add every later one. */
-        private const val CT3_PROVISIONAL_READINGS = 480
+        /** More than a CT3 sensor's life: dropping one that was held back would lose it. */
+        private const val CT3_PROVISIONAL_READINGS = 7_200
+
+        /** Pulls of missing CT3 records that got none of them, per connection. Every connection starts one as well. */
+        private const val CT3_MISSING_PULLS_TO_STOP = 3
+
+        /** History requests in a row that a CT3 sensor left unanswered before the pull stops. */
+        private const val CT3_HISTORY_TIMEOUTS_TO_STOP = 5
 
         /** Small pause between the quick recent tail and the older full-prefix fill. */
         private const val FRESH_OLDER_BACKFILL_DELAY_MS = 2_000L
@@ -475,6 +481,21 @@ class AnytimeBleManager(
     /** CT3 readings stored while an earlier record was missing (id → stored time), redone once it is in. */
     private val ct3ProvisionalHistory = java.util.TreeMap<Int, Long>()
 
+    /** Those of them that were neither shown nor stored, as the missing records could change them. */
+    private val ct3HeldBack = java.util.TreeSet<Int>()
+
+    /** The newest live reading, while it is held back. */
+    @Volatile private var ct3HeldLiveId: Int = -1
+    private var ct3MissingPullFrom: Int = -1
+    private var ct3MissingPulls: Int = 0
+    private var ct3HistoryTimeouts: Int = 0
+
+    /**
+     * Held while fingersticks are read and applied, saved or cleared. A calculation that was
+     * running with them would otherwise bring back what the user just cleared.
+     */
+    private val calibrationLock = Any()
+
     /** What [tk.glucodata.IntegratedStockBaseline] was told, NaN at the floor, but in mg/dL: the display unit can change. */
     private val ct3StockMgdl = java.util.TreeMap<Long, Float>()
 
@@ -551,14 +572,22 @@ class AnytimeBleManager(
         AnytimeRegistry.loadCt3NativeState(context, id)?.let { encoded ->
             AnytimeAlgorithm.restoreNativePortState(id, encoded)
         }
+        // A code scanned for a sensor that is already bound: its handshake does not send K/R.
+        if (isCt5() && AnytimeRegistry.loadPendingKrPush(context, id)) pendingKrPush = true
         val toDisplay = if (Applic.unit == 1) 1f / MGDL_PER_MMOLL_DISPLAY else 1f
         synchronized(ct3StockMgdl) {
             ct3StockMgdl.clear()
             ct3StockMgdl.putAll(AnytimeRegistry.loadCt3StockReadings(context, id))
             tk.glucodata.IntegratedStockBaseline.restore(id, ct3StockMgdl.mapValues { it.value * toDisplay })
         }
-        ct3ProvisionalHistory.clear()
-        ct3ProvisionalHistory.putAll(AnytimeRegistry.loadCt3ProvisionalHistory(context, id))
+        synchronized(ct3ProvisionalHistory) {
+            ct3ProvisionalHistory.clear()
+            ct3ProvisionalHistory.putAll(AnytimeRegistry.loadCt3ProvisionalHistory(context, id))
+            // Which of them were held back is not saved. Storing one again does no harm.
+            ct3HeldBack.clear()
+            ct3HeldBack.addAll(ct3ProvisionalHistory.keys)
+        }
+        ct3HeldLiveId = -1
         voltageFlag = AnytimeRegistry.loadVoltageFlag(context, id)
         transmitterVersion = AnytimeRegistry.loadTransmitterVersion(context, id)
         val persistedLastGlucoseId = AnytimeRegistry.loadLastGlucoseId(context, id)
@@ -797,7 +826,7 @@ class AnytimeBleManager(
         }
     }
 
-    private fun persistAlgorithmState() {
+    private fun persistAlgorithmState(): Unit = synchronized(calibrationLock) {
         val ctx = Applic.app ?: return
         val id = SerialNumber ?: return
         qr?.let {
@@ -1067,6 +1096,13 @@ class AnytimeBleManager(
         historyPullInFlightStartId = -1
         historyPullInFlightCount = 0
         historyPullInFlightWasLegacySeries = false
+        if (AnytimeAlgorithm.isCt3Family(familyEntry) && ++ct3HistoryTimeouts >= CT3_HISTORY_TIMEOUTS_TO_STOP) {
+            Log.w(TAG, "No answer to $ct3HistoryTimeouts history requests in a row; stopping at id=$retryId ($historyBackfillReason)")
+            stopHistoryBackfill(rememberForReconnect = true)
+            redoProvisionalCt3History(newRecords = true)
+            UiRefreshBus.requestStatusRefresh()
+            return@Runnable
+        }
         handler.postDelayed(historyBackfillRunnable, historyBatchDelayMs())
     }
 
@@ -1248,7 +1284,24 @@ class AnytimeBleManager(
         historyLastPulledId = startId - 1
         historyPullInFlight = false
         historyPullInFlightStartId = -1
+        ct3HistoryTimeouts = 0
         handler.postDelayed(historyBackfillRunnable, 250L)
+    }
+
+    /**
+     * A live CT3 reading is held back and no pull is running or about to: ask for the records
+     * it needs. Repeated with each held reading, but only while that brings some of them.
+     */
+    private fun pullMissingCt3Records(heldId: Int) {
+        if (historyBackfillActive || phase != Phase.STREAMING) return
+        val from = firstMissingRawHistoryIdThrough(heldId - 1) ?: return
+        if (from != ct3MissingPullFrom) {
+            ct3MissingPullFrom = from
+            ct3MissingPulls = 0
+        }
+        if (ct3MissingPulls >= CT3_MISSING_PULLS_TO_STOP) return
+        ct3MissingPulls++
+        startHistoryBackfill("ct3-missing", fromId = from, stopBeforeId = heldId)
     }
 
     private fun reconnectBackfillStartId(): Int {
@@ -1420,7 +1473,11 @@ class AnytimeBleManager(
         )
         // A new sensor on the same transmitter must not inherit the old one's settled state.
         AnytimeAlgorithm.clearNativePortState(SerialNumber.orEmpty())
-        ct3ProvisionalHistory.clear()
+        synchronized(ct3ProvisionalHistory) {
+            ct3ProvisionalHistory.clear()
+            ct3HeldBack.clear()
+        }
+        ct3HeldLiveId = -1
         saveCt3ProvisionalHistory()
         stopHistoryBackfill()
         interruptedBackfillReason = ""
@@ -1616,12 +1673,14 @@ class AnytimeBleManager(
                 intervalMs = profile.readingIntervalMinutes * 60L * 1000L,
             )
         }
-        redoProvisionalCt3History()
+        redoProvisionalCt3History(newRecords = true)
 
         maybeStartPendingFreshOlderBackfill()
     }
     private fun rememberInterruptedBackfill() {
         if (!historyBackfillActive) return
+        // The next connection looks for every missing record, not only for these.
+        if (historyBackfillReason.startsWith("ct3-missing")) return
         val next = nextBackfillIdSkippingCached((historyLastPulledId + 1).coerceAtLeast(0))
         if (next >= historyStopBeforeId) return
         interruptedBackfillReason = historyBackfillReason.ifBlank { "interrupted" }
@@ -2578,6 +2637,8 @@ class AnytimeBleManager(
                             "${(now - lastDataMs) / 1000}s ago, inside the " +
                             "${profile.readingIntervalMinutes}-minute cadence"
                 )
+                // Nothing wrong with the link, but there has been no reading either.
+                if (ct3HeldLiveId >= 0) noteLossOfSignal(now)
                 return true
             }
         }
@@ -2614,6 +2675,7 @@ class AnytimeBleManager(
 
     /** A new GATT session has proved nothing yet, including that it can carry data. */
     private fun beginGattSession() {
+        ct3MissingPullFrom = -1
         synchronized(sessionLock) {
             sessionDeliveredData = false
             sessionOutcomeRecorded = false
@@ -3618,10 +3680,10 @@ class AnytimeBleManager(
         }
         persistAlgorithmState()
         if (pendingKrPush) {
-            pendingKrPush = false
+            // CT5 answers it; see handleCt5SetParametersResponse.
+            pendingKrPush = isCt5()
             qr?.takeIf { it.isFactoryCalibration }?.let {
                 if (isCt5() && ct5CipherKey !in 0..255) {
-                    pendingKrPush = true
                     Log.w(TAG, "CT5 deferred K/R still waiting for cipher key")
                 } else {
                     writeFrame(inputKrFrame(it.k, it.r), if (isCt5()) "ct5-setParameters(deferred)" else "inputKR(deferred)")
@@ -3653,10 +3715,13 @@ class AnytimeBleManager(
     }
 
     private fun handleResetResponse(data: ByteArray) {
-        val parsed = AnytimeFrames.parseResetResponse(data)
+        val isCt3 = AnytimeAlgorithm.isCt3Family(familyEntry)
+        val parsed = if (isCt3) AnytimeFrames.parseCt3BindState(data) else AnytimeFrames.parseResetResponse(data)
         if (parsed == null) {
-            Log.w(TAG, "Bad reset response")
-            scheduleReconnect("reset response malformed", ACTIVE_SESSION_RECONNECT_DELAY_MS)
+            Log.w(TAG, "Bad reset response: ${data.joinToHex()}")
+            // Not a reason to start a session: ask again on a new connection.
+            if (isCt3) recoverGattAndReconnect("unclear bind state")
+            else scheduleReconnect("reset response malformed", ACTIVE_SESSION_RECONNECT_DELAY_MS)
             return
         }
         Log.i(TAG, "Reset response: bound=${parsed.isBound}")
@@ -3754,7 +3819,7 @@ class AnytimeBleManager(
         return if (ageMs <= CALIBRATION_STATUS_TTL_MS) status else ""
     }
 
-    private fun maybeMarkReferenceConsumed(result: AnytimeAlgorithm.Result, sampleMs: Long) {
+    private fun maybeMarkReferenceConsumed(result: AnytimeAlgorithm.Result, sampleMs: Long): Unit = synchronized(calibrationLock) {
         val targetId = lastReferenceBgGlucoseId
         if (targetId <= 0 || result.glucoseId < targetId || lastReferenceAppliedGlucoseId >= targetId) return
         // The record itself, as a replay has to use it there again.
@@ -4055,6 +4120,10 @@ class AnytimeBleManager(
             sendCt5EndCycleUnbind()
             return
         }
+        if (pendingKrPush) {
+            pendingKrPush = false
+            Applic.app?.let { AnytimeRegistry.savePendingKrPush(it, SerialNumber.orEmpty(), false) }
+        }
         // A mid-session K/R update (a scanned code, or the deferred push on entering
         // streaming) is answered with the same frame. `ct5-init` starts a measurement,
         // so it belongs to the bind handshake only; on a running sensor it would
@@ -4188,6 +4257,7 @@ class AnytimeBleManager(
     private fun processRawRecords(records: List<AnytimeRawRecord>, push: Boolean) {
         val context = Applic.app
         val intervalMs = profile.readingIntervalMinutes * 60L * 1000L
+        if (!push) ct3HistoryTimeouts = 0
         if (records.isEmpty()) {
             // Empty pull response — transmitter has nothing more to give.
             Log.d(TAG, "Empty raw frame (pull caught-up)")
@@ -4257,6 +4327,7 @@ class AnytimeBleManager(
         if (anchorId >= 0) {
             clearCaughtUpCooldownIfNewerData(anchorId)
         }
+        val freshPullBefore = freshPostLiveBackfillStarted
         if (push && anchorMs > 0L && anchorId >= 0) {
             noteSessionSensorData()
             maybeStartCt2GapRepair(anchorId)
@@ -4264,20 +4335,29 @@ class AnytimeBleManager(
             maybeStartFreshPostLiveBackfill(anchorId)
         }
         val ct3Qr = qr?.takeIf { AnytimeAlgorithm.usesCt3Port(it, familyEntry) }
-        if (ct3Qr != null && push) {
-            AnytimeAlgorithm.catchUpCt3(
-                SerialNumber.orEmpty(),
-                knownRawRecords { it < records.minOf(AnytimeRawRecord::glucoseId) },
-                ct3Qr, familyEntry, ct3References(),
-            )
+        val alreadyKnown = synchronized(rawAlgorithmWindow) {
+            val known = records.map { it.glucoseId }.filter(rawAlgorithmWindow::containsKey)
+            records.forEach { rawAlgorithmWindow[it.glucoseId] = it }
+            known
         }
-        synchronized(rawAlgorithmWindow) { records.forEach { rawAlgorithmWindow[it.glucoseId] = it } }
-        val ct3History = if (ct3Qr != null && !push) computeCt3History(ct3Qr, records.map { it.glucoseId }) else emptyMap()
+        val ct3Results = when {
+            ct3Qr == null -> emptyMap()
+            !push -> computeCt3History(ct3Qr, records.map { it.glucoseId })
+            else -> synchronized(calibrationLock) {
+                AnytimeAlgorithm.catchUpCt3(
+                    SerialNumber.orEmpty(),
+                    knownRawRecords { it < records.minOf(AnytimeRawRecord::glucoseId) },
+                    ct3Qr, familyEntry, ct3References(),
+                )
+                records.associate { it.glucoseId to computeReading(it, now, push = true) }
+            }
+        }
         val firstMissingId = if (ct3Qr == null) null else {
             firstMissingRawHistoryIdThrough(records.maxOf(AnytimeRawRecord::glucoseId))
         }
         for (rec in records) {
-            if (!push && shouldSkipBackfillLiveRace(rec.glucoseId)) {
+            // CT3 pulls the records between the last one and the live push in the same run: those are new.
+            if (!push && shouldSkipBackfillLiveRace(rec.glucoseId) && (ct3Qr == null || rec.glucoseId in alreadyKnown)) {
                 Log.i(
                     TAG,
                     "Skipping duplicate backfill id=${rec.glucoseId}; live push already " +
@@ -4305,27 +4385,14 @@ class AnytimeBleManager(
             }
             anchorSensorTimelineIfNeeded(rec.glucoseId, sampleMs, intervalMs)
             if (firstMissingId != null && rec.glucoseId > firstMissingId) {
-                ct3ProvisionalHistory[rec.glucoseId] = sampleMs
-                while (ct3ProvisionalHistory.size > CT3_PROVISIONAL_READINGS) ct3ProvisionalHistory.pollFirstEntry()
+                synchronized(ct3ProvisionalHistory) {
+                    ct3ProvisionalHistory[rec.glucoseId] = sampleMs
+                    while (ct3ProvisionalHistory.size > CT3_PROVISIONAL_READINGS) ct3ProvisionalHistory.pollFirstEntry()
+                }
                 // A live reading is stored below, a pulled one with the whole batch.
                 if (push) saveCt3ProvisionalHistory()
             }
-            val result = ct3History[rec.glucoseId] ?: AnytimeAlgorithm.compute(
-                record = rec,
-                qr = qr,
-                family = familyEntry,
-                sensorIdName = algorithmTransmitterName(context),
-                sampleTimeMs = sampleMs,
-                lastReferenceBgMgdlTimes10 = lastReferenceBgMgdlTimes10,
-                lastReferenceBgGlucoseId = lastReferenceBgGlucoseId,
-                sessionPacketsSinceInit = packetsSinceInit,
-                recentRecordsProvider = { rawRecordsForAlgorithm(rec.glucoseId) },
-                sensorStartTimeMs = glucoseTimelineStartAtMs.takeIf { it > 0L } ?: sensorStartAtMs,
-                logNativeFallbackWarnings = push,
-                persistentSensorId = SerialNumber.orEmpty(),
-                advanceModelFallback = push,
-                references = ct3References(),
-            )
+            val result = ct3Results[rec.glucoseId] ?: computeReading(rec, sampleMs, push)
             val skipHistoryImport = shouldSkipStartupRoomImport(result, push = push, history = !push)
             val committed = commitReading(
                 result = result,
@@ -4351,6 +4418,7 @@ class AnytimeBleManager(
         flushPendingHistoryRoomImports()
         // Also from here: once every record is known no pull may follow that would do it.
         if (push && !historyBackfillActive) redoProvisionalCt3History()
+        if (push && ct3HeldLiveId == anchorId && freshPullBefore == freshPostLiveBackfillStarted) pullMissingCt3Records(anchorId)
         persistAlgorithmState()
         armNoDataWatchdog()
         armPullFallback()
@@ -4361,6 +4429,24 @@ class AnytimeBleManager(
         }
         UiRefreshBus.requestStatusRefresh()
     }
+
+    private fun computeReading(rec: AnytimeRawRecord, sampleMs: Long, push: Boolean): AnytimeAlgorithm.Result =
+        AnytimeAlgorithm.compute(
+            record = rec,
+            qr = qr,
+            family = familyEntry,
+            sensorIdName = algorithmTransmitterName(Applic.app),
+            sampleTimeMs = sampleMs,
+            lastReferenceBgMgdlTimes10 = lastReferenceBgMgdlTimes10,
+            lastReferenceBgGlucoseId = lastReferenceBgGlucoseId,
+            sessionPacketsSinceInit = packetsSinceInit,
+            recentRecordsProvider = { rawRecordsForAlgorithm(rec.glucoseId) },
+            sensorStartTimeMs = glucoseTimelineStartAtMs.takeIf { it > 0L } ?: sensorStartAtMs,
+            logNativeFallbackWarnings = push,
+            persistentSensorId = SerialNumber.orEmpty(),
+            advanceModelFallback = push,
+            references = ct3References(),
+        )
 
     private fun isWideRawSeriesFrame(data: ByteArray): Boolean =
         data.firstOrNull() == AnytimeConstants.RX_SERIES ||
@@ -4422,43 +4508,66 @@ class AnytimeBleManager(
         synchronized(rawAlgorithmWindow) { rawAlgorithmWindow.values.filter { wanted(it.glucoseId) } }
 
     private fun computeCt3History(ct3Qr: AnytimeQrCalibration, ids: Collection<Int>): Map<Int, AnytimeAlgorithm.Result> =
-        AnytimeAlgorithm.computeCt3History(
-            SerialNumber.orEmpty(),
-            knownRawRecords { it <= ids.max() },
-            fromId = ids.min(),
-            ct3Qr, familyEntry, ct3References(),
-        )
+        synchronized(calibrationLock) {
+            AnytimeAlgorithm.computeCt3History(
+                SerialNumber.orEmpty(),
+                knownRawRecords { it <= ids.max() },
+                fromId = ids.min(),
+                ct3Qr, familyEntry, ct3References(),
+            )
+        }
 
     /**
-     * After joining, live readings and the recent tail come first and are computed without what
-     * came before them. Once every earlier record is known they are computed again. Each reading stays on the list until its
-     * replacement is stored, so a pull that stopped early or a failed write is made up for later.
+     * After joining or a gap, readings come in before the records they build on. Those that could
+     * change are held back. Once every earlier record is known they are computed again, and with
+     * [newRecords] also the ones held back that some records were enough for. Each reading stays on
+     * the list until it is stored, so a pull that stopped early or a failed write is made up for later.
      */
-    private fun redoProvisionalCt3History() {
-        if (ct3ProvisionalHistory.isEmpty()) return
+    private fun redoProvisionalCt3History(newRecords: Boolean = false) {
         val ct3Qr = qr?.takeIf { AnytimeAlgorithm.usesCt3Port(it, familyEntry) } ?: return
-        val firstMissing = firstMissingRawHistoryIdThrough(ct3ProvisionalHistory.lastKey()) ?: Int.MAX_VALUE
-        val ready = ct3ProvisionalHistory.headMap(firstMissing).toMap()
-        if (ready.isEmpty()) return
-        val results = computeCt3History(ct3Qr, ready.keys)
+        val (pending, held) = synchronized(ct3ProvisionalHistory) { ct3ProvisionalHistory.toMap() to ct3HeldBack.toSet() }
+        if (pending.isEmpty()) return
+        val firstMissing = firstMissingRawHistoryIdThrough(pending.keys.max()) ?: Int.MAX_VALUE
+        val wanted = pending.filterKeys { it < firstMissing || (newRecords && it in held) }
+        if (wanted.isEmpty()) return
+        val results = computeCt3History(ct3Qr, wanted.keys).filterValues { !it.needsMissing }
+        // Still the current reading, unless its successor is due.
+        val liveId = ct3HeldLiveId.takeIf {
+            it == lastGlucoseId && it in results &&
+                System.currentTimeMillis() - wanted.getValue(it) < profile.readingIntervalMinutes * 60L * 1000L
+        }
         historyRoomImportBuffer.forget(results.keys)
-        ready.forEach { (id, sampleMs) ->
-            results[id]?.let { commitReading(it, sampleMs, Applic.app, live = false, history = true) }
+        wanted.forEach { (id, sampleMs) ->
+            results[id]?.takeIf { id != liveId }?.let { commitReading(it, sampleMs, Applic.app, live = false, history = true) }
         }
         val queued = historyRoomImportBuffer.pendingIds()
         val stored = flushPendingHistoryRoomImports()
         if (isRetired) return
+        liveId?.let { commitReading(results.getValue(it), wanted.getValue(it), Applic.app, live = true, history = false) }
         // Not queued: nothing to store, such as during warm-up.
         val done = results.keys.filter { it in stored || it !in queued }
-        done.forEach(ct3ProvisionalHistory::remove)
+        if (ct3HeldLiveId in done) ct3HeldLiveId = -1
+        val left = synchronized(ct3ProvisionalHistory) {
+            ct3HeldBack.removeAll(done.toSet())
+            done.filter { it < firstMissing }.forEach(ct3ProvisionalHistory::remove)
+            ct3ProvisionalHistory.size
+        }
         saveCt3ProvisionalHistory()
-        Log.i(TAG, "Recomputed ${done.size} recent CT3 readings with the full history; ${ct3ProvisionalHistory.size} left")
+        Log.i(TAG, "Recomputed ${done.size} recent CT3 readings with the full history; $left left")
     }
 
-    /** Kept across a restart, or readings computed from the tail alone would stay as they are. */
+    /**
+     * Kept across a restart, or readings computed from the tail alone would stay as they are.
+     * Together with the stock values, which the readings taken off the list have just changed.
+     */
     private fun saveCt3ProvisionalHistory() {
         val context = Applic.app ?: return
-        AnytimeRegistry.saveCt3ProvisionalHistory(context, SerialNumber ?: return, ct3ProvisionalHistory)
+        AnytimeRegistry.saveCt3ProvisionalHistory(
+            context,
+            SerialNumber ?: return,
+            synchronized(ct3ProvisionalHistory) { ct3ProvisionalHistory.toMap() },
+            synchronized(ct3StockMgdl) { ct3StockMgdl.toMap() },
+        )
     }
 
     private fun recomputePendingNativeReadings(context: Context?, intervalMs: Long) {
@@ -5004,6 +5113,7 @@ class AnytimeBleManager(
         // produces nothing during warm-up already; CT2/CT3/CT4 model from the very
         // first frame, so they need this explicit hold. Sample-based (not wall-clock),
         // so a later backfill of the same ids reaches the same verdict.
+        if (live) ct3HeldLiveId = -1
         if (AnytimeConstants.isWithinWarmup(warmupAnchorMs(), sampleMs, profile.warmupMs())) {
             if (live) {
                 val now = System.currentTimeMillis()
@@ -5012,6 +5122,19 @@ class AnytimeBleManager(
                 armNoDataWatchdog()
                 UiRefreshBus.requestStatusRefresh()
                 Log.i(TAG, "Warm-up: holding live id=${result.glucoseId} (no reading published yet)")
+            }
+            return false
+        }
+        // The same for a CT3 value that missing records could still change. Unlike during
+        // warm-up nobody expects this, so the loss-of-signal alarm keeps running; see reconnect.
+        if (result.needsMissing) {
+            synchronized(ct3ProvisionalHistory) { ct3HeldBack.add(result.glucoseId) }
+            if (live) {
+                ct3HeldLiveId = result.glucoseId
+                lastLiveFrameAtMs = System.currentTimeMillis()
+                armNoDataWatchdog()
+                UiRefreshBus.requestStatusRefresh()
+                Log.i(TAG, "Holding live id=${result.glucoseId}: earlier records are missing")
             }
             return false
         }
@@ -5844,7 +5967,7 @@ class AnytimeBleManager(
     override fun getReferenceCalibrationRecords(): List<AnytimeReferenceCalibrationRecord> =
         referenceCalibrationRecords
 
-    override fun clearSensorCalibration(): Boolean {
+    override fun clearSensorCalibration(): Boolean = synchronized(calibrationLock) {
         pendingFingerstickMgdl = -1
         pendingFingerstickTargetGlucoseId = -1
         lastReferenceBgMgdlTimes10 = 0
@@ -5860,7 +5983,7 @@ class AnytimeBleManager(
         )
         persistAlgorithmState()
         Log.i(TAG, "Anytime reference calibrations cleared")
-        return true
+        true
     }
 
 
@@ -6340,9 +6463,15 @@ class AnytimeBleManager(
             Phase.HANDSHAKING -> ManagedSensorStatusText.get(R.string.sensor_status_handshaking, "Handshaking")
             Phase.STREAMING -> if (isWarmingUp()) {
                 warmingUpStatus()
-            } else if (historyBackfillActive) {
-                historyProgressStatus()
-            } else ManagedSensorStatusText.get(R.string.status_connected, "Connected")
+            } else {
+                val link = if (historyBackfillActive) {
+                    historyProgressStatus()
+                } else ManagedSensorStatusText.get(R.string.status_connected, "Connected")
+                if (ct3HeldLiveId < 0) link else ManagedSensorStatusText.get(
+                    R.string.anytime_status_missing_records,
+                    "No reading: earlier sensor data is missing",
+                ) + " - " + link
+            }
         }
         val calibrationStatus = visibleCalibrationStatus()
         return if (calibrationStatus.isBlank()) base else "$base - $calibrationStatus"

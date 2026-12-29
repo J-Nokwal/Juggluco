@@ -222,6 +222,16 @@ object AnytimeRegistry {
         prefs(c).edit().putString(AnytimeConstants.PREF_TRANSMITTER_VERSION_PREFIX + id, v).apply()
     }
 
+    /** A new code whose K/R a CT5 sensor has not accepted yet. */
+    @JvmStatic fun loadPendingKrPush(c: Context, id: String): Boolean =
+        prefs(c).getBoolean(AnytimeConstants.PREF_PENDING_KR_PUSH_PREFIX + id, false)
+    @JvmStatic fun savePendingKrPush(c: Context, id: String, pending: Boolean) {
+        val editor = prefs(c).edit()
+        if (pending) editor.putBoolean(AnytimeConstants.PREF_PENDING_KR_PUSH_PREFIX + id, true)
+        else editor.remove(AnytimeConstants.PREF_PENDING_KR_PUSH_PREFIX + id)
+        editor.apply()
+    }
+
     @JvmStatic fun loadBound(c: Context, id: String): Boolean =
         prefs(c).getBoolean(AnytimeConstants.PREF_BOUND_PREFIX + id, false)
     @JvmStatic fun saveBound(c: Context, id: String, bound: Boolean) {
@@ -267,8 +277,9 @@ object AnytimeRegistry {
                 val (glucoseId, storedMs) = entry.split(',').takeIf { it.size == 2 } ?: return@mapNotNull null
                 (glucoseId.toIntOrNull() ?: return@mapNotNull null) to (storedMs.toLongOrNull() ?: return@mapNotNull null)
             }.toMap()
-    @JvmStatic fun saveCt3ProvisionalHistory(c: Context, id: String, history: Map<Int, Long>) {
-        val editor = prefs(c).edit()
+    /** In one write with the [stock] values: what is off this list is not computed again to get them back. */
+    @JvmStatic fun saveCt3ProvisionalHistory(c: Context, id: String, history: Map<Int, Long>, stock: Map<Long, Float>) {
+        val editor = prefs(c).edit().putCt3StockReadings(id, stock)
         if (history.isEmpty()) editor.remove(AnytimeConstants.PREF_CT3_PROVISIONAL_PREFIX + id)
         else editor.putString(
             AnytimeConstants.PREF_CT3_PROVISIONAL_PREFIX + id,
@@ -285,17 +296,16 @@ object AnytimeRegistry {
                 val stock = if (value == "F") Float.NaN else (value.toIntOrNull() ?: return@mapNotNull null) / 100f
                 (atMs.toLongOrNull() ?: return@mapNotNull null) to stock
             }.toMap()
-    @JvmStatic fun saveCt3StockReadings(c: Context, id: String, readings: Map<Long, Float>) {
-        val editor = prefs(c).edit()
-        if (readings.isEmpty()) editor.remove(AnytimeConstants.PREF_CT3_STOCK_PREFIX + id)
-        else editor.putString(
+    @JvmStatic fun saveCt3StockReadings(c: Context, id: String, readings: Map<Long, Float>) =
+        prefs(c).edit().putCt3StockReadings(id, readings).apply()
+    private fun SharedPreferences.Editor.putCt3StockReadings(id: String, readings: Map<Long, Float>) =
+        if (readings.isEmpty()) remove(AnytimeConstants.PREF_CT3_STOCK_PREFIX + id)
+        else putString(
             AnytimeConstants.PREF_CT3_STOCK_PREFIX + id,
             readings.entries.joinToString(";") { (atMs, stock) ->
                 "$atMs,${if (stock.isNaN()) "F" else (stock * 100f).roundToInt()}"
             },
         )
-        editor.apply()
-    }
 
     /** AnytimeCalibrator continuity state (MODEL fallback), so a restart resumes the same series. */
     @JvmStatic fun loadCalibratorState(c: Context, id: String): AnytimeCalibrator.State? {
@@ -755,6 +765,7 @@ object AnytimeRegistry {
             remove(AnytimeConstants.PREF_VOLTAGE_PREFIX + sensorId)
             remove(AnytimeConstants.PREF_TRANSMITTER_VERSION_PREFIX + sensorId)
             remove(AnytimeConstants.PREF_BOUND_PREFIX + sensorId)
+            remove(AnytimeConstants.PREF_PENDING_KR_PUSH_PREFIX + sensorId)
             remove(AnytimeConstants.PREF_REF_BG_MGDL_TIMES10_PREFIX + sensorId)
             remove(AnytimeConstants.PREF_REF_BG_GLUCOSE_ID_PREFIX + sensorId)
             remove(AnytimeConstants.PREF_REF_BG_APPLIED_GLUCOSE_ID_PREFIX + sensorId)
@@ -862,7 +873,8 @@ object AnytimeRegistry {
         }
 
         if (normalizedQr.isNotEmpty()) {
-            if (loadQrContent(context, sensorId) != normalizedQr) {
+            val newCode = loadQrContent(context, sensorId) != normalizedQr
+            if (newCode) {
                 // The CT3 state was built with the previous K; it is rebuilt from the raw records.
                 AnytimeAlgorithm.clearNativePortState(sensorId)
                 saveCt3NativeState(context, sensorId, null)
@@ -870,6 +882,7 @@ object AnytimeRegistry {
             saveQrContent(context, sensorId, normalizedQr)
             val parsed = AnytimeAlgorithm.decodeQr(normalizedQr)
             if (parsed != null) {
+                if (newCode) savePendingKrPush(context, sensorId, parsed.isFactoryCalibration)
                 saveKValue(context, sensorId, parsed.k)
                 saveRValue(context, sensorId, parsed.r)
                 saveLifetimeDays(context, sensorId, parsed.lifeTime)
