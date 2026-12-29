@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -200,7 +201,9 @@ fun CgmReadinessScreen(navController: NavController) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             groups.forEach { (status, checks) ->
-                ReadinessGroup(status, checks, actionHandler)
+                if (status != CgmReadinessStatus.Ready) {
+                    ReadinessGroup(status, checks, actionHandler)
+                }
             }
             // Android cannot verify manufacturer-specific background restrictions.
             CheckDescription(
@@ -208,6 +211,11 @@ fun CgmReadinessScreen(navController: NavController) {
                 detail = stringResource(R.string.cgm_readiness_manufacturer_detail),
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             )
+            groups[CgmReadinessStatus.Ready]?.let { checks ->
+                // Use spare height to separate completed checks from the work above.
+                if (groups.size > 1) Spacer(Modifier.weight(1f))
+                ReadinessGroup(CgmReadinessStatus.Ready, checks, actionHandler)
+            }
         }
     }
 }
@@ -488,7 +496,7 @@ private fun ReadinessGroup(
     )
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (!ready && status != CgmReadinessStatus.Inactive) {
+        if (status != CgmReadinessStatus.Inactive) {
             IconSectionHeader(
                 title = label,
                 icon = status.symbol(),
@@ -556,10 +564,10 @@ private fun CgmReadinessStatus.containerColor(): Color {
 }
 
 private fun CgmReadinessStatus.symbol(): ImageVector = when (this) {
-    CgmReadinessStatus.Critical -> Symbols.ErrorFilled
+    CgmReadinessStatus.Critical -> Symbols.Error
     CgmReadinessStatus.Warning -> Symbols.WarningAmberFilled
-    CgmReadinessStatus.Ready, CgmReadinessStatus.Inactive -> Symbols.CheckCircleFilled
-    CgmReadinessStatus.Advisory -> Symbols.InfoFilled
+    CgmReadinessStatus.Ready -> Symbols.CheckFilled
+    CgmReadinessStatus.Advisory, CgmReadinessStatus.Inactive -> Symbols.Info
 }
 
 @Composable

@@ -219,7 +219,8 @@ internal fun IconSectionHeader(
             icon,
             contentDescription = null,
             tint = color,
-            modifier = Modifier.size(if (alignWithListItem) 24.dp else 20.dp)
+            // Keep the list's leading slot while letting the heading carry the emphasis.
+            modifier = if (alignWithListItem) Modifier.size(24.dp).padding(4.dp) else Modifier.size(20.dp)
         )
         Text(
             text = title,

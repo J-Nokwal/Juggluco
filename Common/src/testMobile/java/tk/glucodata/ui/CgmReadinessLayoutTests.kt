@@ -153,9 +153,10 @@ class CgmReadinessLayoutTests {
         ShadowAlarmManager.setCanScheduleExactAlarms(false)
         show(ThemeMode.LIGHT, inset = 0) { CgmReadinessScreen(rememberNavController()) }
         val critical = text(R.string.cgm_readiness_status_critical)
-        text(R.string.cgm_readiness_status_ready).assertDoesNotExist()
+        val readyHeading = text(R.string.cgm_readiness_status_ready).assertIsDisplayed()
         val ready = readyCheck(R.string.cgm_readiness_nearby_title)
-        assertTrue(critical.getBoundsInRoot().bottom < ready.getBoundsInRoot().top)
+        assertTrue(critical.getBoundsInRoot().bottom < readyHeading.getBoundsInRoot().top)
+        assertTrue(readyHeading.getBoundsInRoot().bottom < ready.getBoundsInRoot().top)
         text(R.string.cgm_readiness_notifications_off).assertActionLabel(R.string.cgm_readiness_allow_action)
         text(R.string.cgm_readiness_exact_alarm_title).assertActionLabel(R.string.cgm_readiness_open_alarm_action)
         capture("review-light")
@@ -201,8 +202,12 @@ class CgmReadinessLayoutTests {
         assertEquals(textStart(R.string.cgm_readiness_status_critical), textStart(R.string.cgm_readiness_nearby_title))
         assertEquals(textStart(R.string.cgm_readiness_status_recommended), textStart(R.string.cgm_readiness_data_saver_title))
         val overlay = text(R.string.cgm_readiness_overlay_title).getBoundsInRoot()
+        val advice = text(R.string.cgm_readiness_manufacturer_detail).getBoundsInRoot()
+        val readyHeading = text(R.string.cgm_readiness_status_ready).getBoundsInRoot()
         val completed = readyCheck(R.string.cgm_readiness_exact_alarm_title).getBoundsInRoot()
-        assertTrue(overlay.bottom < completed.top)
+        assertTrue(overlay.bottom < advice.top)
+        assertTrue(advice.bottom < readyHeading.top)
+        assertTrue(readyHeading.bottom < completed.top)
         val notification = text(R.string.cgm_readiness_notifications_off).assertHasClickAction()
         val bounds = notification.getBoundsInRoot()
         assertEquals(416.dp, bounds.right - bounds.left)
@@ -239,6 +244,7 @@ class CgmReadinessLayoutTests {
             assertEquals(row.getUnclippedBoundsInRoot(), row.getBoundsInRoot())
         }
         text(R.string.cgm_readiness_manufacturer_detail).performScrollTo().assertIsDisplayed()
+        readyCheck(R.string.cgm_readiness_exact_alarm_title).performScrollTo().assertIsDisplayed().assertHasClickAction()
     }
 
     @Test
