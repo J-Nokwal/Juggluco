@@ -784,8 +784,8 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="libre_setup_done">Terminé</string>
     <string name="libre_setup_libreview_note_title">Libre 3 + LibreView</string>
     <string name="libre_setup_advanced_options_desc">Ajustez le comportement expérimental du scan Libre 3 avant l\'appairage.</string>
-    <string name="libre2_global_nfc">Scanner Libre 1 et 2 à tout moment</string>
-    <string name="libre2_global_nfc_desc">Fonctionne même quand Glucy est fermé</string>
+    <string name="libre2_global_nfc">Scan NFC en arrière-plan</string>
+    <string name="libre2_global_nfc_desc">Scanner Libre 2 sans ouvrir l\'appli</string>
     <string name="libre3_nfc_command_title">Commande NFC Libre 3</string>
     <string name="libre3_nfc_command_desc">Choisissez la commande que Glucy envoie lors du scan NFC Libre 3</string>
     <string name="libre3_nfc_command_auto">Auto</string>
