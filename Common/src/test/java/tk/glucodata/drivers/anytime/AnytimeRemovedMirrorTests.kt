@@ -551,6 +551,16 @@ class AnytimeMirrorTestNatives {
         var historyValues = emptyList<Float>()
         var removed = false
         var acceptWrite = true
+        var lossAlarm = false
+
+        @JvmStatic @Implementation
+        fun hasalarmloss(): Boolean = lossAlarm
+
+        @JvmStatic @Implementation
+        fun readalarmsuspension(type: Int): Short = 30
+
+        @JvmStatic @Implementation
+        fun lastglucosetime(): Long = 0L
 
         @JvmStatic @Implementation
         fun __staticInitializer__() = Unit

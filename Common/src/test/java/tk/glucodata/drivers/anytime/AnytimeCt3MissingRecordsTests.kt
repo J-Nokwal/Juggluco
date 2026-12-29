@@ -1,5 +1,7 @@
 package tk.glucodata.drivers.anytime
 
+import android.app.AlarmManager
+import android.content.Context
 import android.os.HandlerThread
 import java.lang.reflect.Proxy
 import java.util.TreeMap
@@ -14,6 +16,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import tk.glucodata.Applic
 import tk.glucodata.GlucoseAlarmHandler
@@ -65,7 +68,9 @@ class AnytimeCt3MissingRecordsTests {
         Notify.pureglucoseformat = "%.0f"
         SuperGattCallback.glucosealarms = object : GlucoseAlarmHandler {
             override fun handlealarm() = Unit
-            override fun setLossAlarm() = Unit
+            override fun setLossAlarm() {
+                events += "lossAlarm"
+            }
             override fun setagealarm(numsec: Long, showtime: Long) {
                 events += "publish"
             }
@@ -90,6 +95,8 @@ class AnytimeCt3MissingRecordsTests {
         stop()
         AnytimeRegistry.removeSensor(Applic.app, ID)
         bridgeField.set(HistoryRepositoryAccess, previousBridge)
+        AnytimeMirrorTestNatives.lossAlarm = false
+        lastFound.setLong(null, 0L)
         SuperGattCallback.glucosealarms = null
         Applic.app = null
     }
@@ -134,6 +141,11 @@ class AnytimeCt3MissingRecordsTests {
         for (name in listOf("freshPostLiveBackfillStarted", "freshOlderBackfillStarted")) field(name).setBoolean(manager, true)
         events.clear()
     }
+
+    private val lastFound = SuperGattCallback::class.java.getDeclaredField("lastfoundL").apply { isAccessible = true }
+
+    private fun scheduledAlarms() =
+        shadowOf(Applic.app.getSystemService(Context.ALARM_SERVICE) as AlarmManager).scheduledAlarms
 
     private fun heldLiveId() = field("ct3HeldLiveId").getInt(manager)
 
@@ -268,6 +280,67 @@ class AnytimeCt3MissingRecordsTests {
         // The alarm goes by the last reading and asks for a reconnect; the link itself is fine.
         assertTrue(manager.reconnect(System.currentTimeMillis()))
         assertTrue(status.get(manager).toString(), "signal" in status.get(manager).toString().lowercase())
+    }
+
+    @Test
+    fun aJoinedSensorWithoutAnyReadingStillSetsOffTheLossAlarm() {
+        AnytimeMirrorTestNatives.lossAlarm = true
+        for (id in 700..703) live(id)
+        // Only once: each one would put the alarm off again.
+        assertEquals(listOf("lossAlarm"), events)
+    }
+
+    @Test
+    fun aSignalErrorDoesNotCountAsAReadingForTheLossAlarm() {
+        followed(699)
+        AnytimeMirrorTestNatives.lossAlarm = true
+        // Three records above 70 nA: the third is a signal error.
+        for (id in 700..702) call("processRawRecords", listOf(session[id].copy(iwNa = 80f, ibNa = 80f)), true)
+        field("lossAlarmArmed").setBoolean(manager, false)
+        call("processRawRecords", listOf(session[703].copy(iwNa = 80f, ibNa = 80f)), true)
+        assertFalse(field("lossAlarmArmed").getBoolean(manager))
+    }
+
+    @Test
+    fun anOutageThatIsAlreadyCountedIsNotPutOff() {
+        AnytimeMirrorTestNatives.lossAlarm = true
+        val lastReading = System.currentTimeMillis() - 60_000L
+        lastFound.setLong(null, lastReading)
+        live(700)
+        assertEquals(emptyList<String>(), events)
+        assertEquals(lastReading, lastFound.getLong(null))
+        assertEquals(1, scheduledAlarms().size)
+        val at = scheduledAlarms().single().triggerAtMs
+        assertTrue("$at", abs(at - lastReading - Notify.glucosetimeout) <= 30_000L)
+    }
+
+    @Test
+    fun thePlainFormulaDoesNotStepInWhileRecordsAreMissing() {
+        breakPort()
+        live(700)
+        assertNothingShown("280 mg/dL instead of 113")
+        assertEquals(700, heldLiveId())
+    }
+
+    @Test
+    fun thePlainFormulaStillStepsInWhenNothingIsMissing() {
+        followed(699)
+        live(700)
+        breakPort()
+        live(701)
+        assertEquals(2, events.count { it == "publish" })
+        assertEquals(-1, heldLiveId())
+    }
+
+    /** Makes the live calculation throw. */
+    private fun breakPort() {
+        val port = AnytimeAlgorithm::class.java.getDeclaredMethod("nativePortFor", String::class.java)
+            .apply { isAccessible = true }.invoke(AnytimeAlgorithm, ID)
+        val broken = object : AbstractList<Any>() {
+            override val size = 1
+            override fun get(index: Int): Any = error("broken")
+        }
+        port.javaClass.getDeclaredField("assumed").apply { isAccessible = true }.set(port, broken)
     }
 
     @Test

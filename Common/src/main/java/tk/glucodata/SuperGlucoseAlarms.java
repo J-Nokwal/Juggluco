@@ -84,6 +84,24 @@ public static void rescheduleLossAlarmFromLastReading(boolean resetSaidLoss) {
     LossOfSensorAlarm.setalarm(Applic.app, target);
 }
 
+/**
+ * A sensor sends data that gives no reading yet, so {@link #setagealarm} was never called for
+ * it. Has its silence noticed as well, without postponing an outage that is already counted.
+ */
+public static void expectReading() {
+    if (!hasalarmloss()) return;
+    long lastReading = SuperGattCallback.lastfoundL;
+    if (lastReading <= 0L) {
+        lastReading = Natives.lastglucosetime();
+    }
+    final long now = System.currentTimeMillis();
+    if (lastReading + waitmmsec() > now) {
+        LossOfSensorAlarm.setalarm(Applic.app, Math.max(now, lastReading + Notify.glucosetimeout));
+    } else if (SuperGattCallback.glucosealarms != null) {
+        SuperGattCallback.glucosealarms.setLossAlarm();
+    }
+}
+
     @Override
 public void setagealarm(final long numsec,long showtime) {
     Notify.stoplossalarm();

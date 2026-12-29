@@ -57,6 +57,7 @@ import tk.glucodata.NotificationHistorySource
 import tk.glucodata.R
 import tk.glucodata.SensorBluetooth
 import tk.glucodata.SuperGattCallback
+import tk.glucodata.SuperGlucoseAlarms
 import tk.glucodata.UiRefreshBus
 import tk.glucodata.drivers.ManagedSensorStatusText
 import tk.glucodata.drivers.ManagedSensorViewModeStore
@@ -486,6 +487,8 @@ class AnytimeBleManager(
 
     /** The newest live reading, while it is held back. */
     @Volatile private var ct3HeldLiveId: Int = -1
+    /** By a published reading, or else by the first one held back. */
+    private var lossAlarmArmed = false
     private var ct3MissingPullFrom: Int = -1
     private var ct3MissingPulls: Int = 0
     private var ct3HistoryTimeouts: Int = 0
@@ -4392,7 +4395,11 @@ class AnytimeBleManager(
                 // A live reading is stored below, a pulled one with the whole batch.
                 if (push) saveCt3ProvisionalHistory()
             }
-            val result = ct3Results[rec.glucoseId] ?: computeReading(rec, sampleMs, push)
+            val computed = ct3Results[rec.glucoseId] ?: computeReading(rec, sampleMs, push)
+            // If the port fails, the plain formula takes over. It can't tell whether missing records matter.
+            val result = if (firstMissingId != null && rec.glucoseId > firstMissingId &&
+                computed.source != AnytimeAlgorithm.Source.NATIVE_PORT
+            ) computed.copy(needsMissing = true) else computed
             val skipHistoryImport = shouldSkipStartupRoomImport(result, push = push, history = !push)
             val committed = commitReading(
                 result = result,
@@ -5131,6 +5138,10 @@ class AnytimeBleManager(
             synchronized(ct3ProvisionalHistory) { ct3HeldBack.add(result.glucoseId) }
             if (live) {
                 ct3HeldLiveId = result.glucoseId
+                if (!lossAlarmArmed) {
+                    lossAlarmArmed = true
+                    SuperGlucoseAlarms.expectReading()
+                }
                 lastLiveFrameAtMs = System.currentTimeMillis()
                 armNoDataWatchdog()
                 UiRefreshBus.requestStatusRefresh()
@@ -5165,6 +5176,7 @@ class AnytimeBleManager(
             }
             return false
         }
+        if (live) lossAlarmArmed = true
         val result = applyUserCalibration(result, sampleMs)
         val newest = sampleMs >= lastGlucoseAtMs
         if (result.calibrationStatus != AnytimeCalibrationPolicy.CALIBRATION_STATUS_UNKNOWN) {

@@ -819,10 +819,13 @@ Implemented:
   They are computed again when a pull ends, and the newest is then published as live if its
   successor is not due yet. While live readings are held, missing records are asked for up to 3
   times per connection without progress, a pull stops after 5 unanswered requests, and the
-  loss-of-signal state stays on. In 60 simulated sessions per case, the first reading after a gap
-  was up to 6 mg/dL off after 1 missing record, 44 after 3, 128 after 10 and 174 after 60. Of the
+  loss-of-signal alarm keeps counting, also for a sensor that has had no reading yet.
+  In 60 simulated sessions per case, the first reading after a gap was up to 6 mg/dL off after 1 missing record, 44 after 3, 128 after 10 and 174 after 60. Of the
   values that pass the check, 99 % were within 1, 1, 2 and 6 mg/dL (worst 5, 11, 12 and 23). The first
-  reading passed in 59, 46, 0 and 12 of the 60. Not seen on hardware.
+  reading passed in 59, 46, 0 and 12 of the 60. If the gap is never filled, readings come back after
+  a median of 0, 0, 2 and 17 records, but after 100 missing records only after 259 (13 h) and after
+  240 after 325 (16 h). Of the readings held after gaps of 60 to 240 records, 74-91 % were in fact
+  within 5 mg/dL or 5 %. Not seen on hardware.
 - 2026-12-28: **SN99 connection, seen on a V1300 transmitter (Android 12).** The sensor opens
   its own MTU exchange (247) on connecting; discovering on that callback is dropped by the
   stack. Init (0x06) restarts a worn sensor at record 0 with a new warm-up, so adding one
@@ -832,4 +835,5 @@ Implemented:
   on a reconnect and its record ids carried on. Joining from a second phone, and the reply
   of a sensor that is not running, have not been seen on hardware.
   Only a whole 14-byte reply with a valid checksum and 0 in byte 2 counts as "not running" and
-  starts a session; otherwise the app reconnects and asks again.
+  starts a session. Any other value in byte 2 counts as running, even in a damaged reply. Without
+  an answer, or if one with 0 fails these checks, the app reconnects and asks again.
