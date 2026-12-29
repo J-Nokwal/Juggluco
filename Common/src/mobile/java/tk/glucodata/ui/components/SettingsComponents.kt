@@ -204,6 +204,7 @@ internal fun IconSectionHeader(
     icon: ImageVector,
     color: Color = MaterialTheme.colorScheme.primary,
     searchAnchor: String? = null,
+    alignWithListItem: Boolean = false,
 ) {
     Row(
         modifier = Modifier
@@ -212,13 +213,13 @@ internal fun IconSectionHeader(
             .padding(horizontal = 16.dp, vertical = 8.dp)
             .semantics(mergeDescendants = true) { heading() },
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(if (alignWithListItem) 12.dp else 8.dp)
     ) {
         Icon(
             icon,
             contentDescription = null,
             tint = color,
-            modifier = Modifier.size(20.dp)
+            modifier = Modifier.size(if (alignWithListItem) 24.dp else 20.dp)
         )
         Text(
             text = title,

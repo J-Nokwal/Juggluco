@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -44,6 +45,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Surface
@@ -469,13 +471,21 @@ private fun ReadinessGroup(
     val accent = status.statusColor()
     val container = status.containerColor()
     val ready = status == CgmReadinessStatus.Ready
+    val critical = status == CgmReadinessStatus.Critical
     val label = stringResource(status.labelRes())
+    val foreground = when (status) {
+        CgmReadinessStatus.Critical -> colors.onErrorContainer
+        CgmReadinessStatus.Ready -> colors.onSurfaceVariant
+        else -> colors.onSurface
+    }.readableOn(container, colors.onSurface)
+    val supporting = if (critical) foreground.copy(alpha = 0.9f) else colors.onSurfaceVariant
+    val leading = if (ready) accent.copy(alpha = 0.8f) else accent
     val rowColors = ListItemDefaults.segmentedColors(
         containerColor = container,
-        contentColor = colors.onSurface,
-        leadingContentColor = accent.semanticReadableOn(container, minRatio = 3f),
-        trailingContentColor = colors.onSurfaceVariant.readableOn(container, colors.onSurface, minRatio = 3f),
-        supportingContentColor = colors.onSurfaceVariant.readableOn(container, colors.onSurface),
+        contentColor = foreground,
+        leadingContentColor = leading.semanticReadableOn(container, minRatio = 3f),
+        trailingContentColor = colors.onSurfaceVariant.copy(alpha = 0.6f).semanticReadableOn(container, minRatio = 3f),
+        supportingContentColor = supporting.readableOn(container, foreground),
     )
 
     Column {
@@ -484,6 +494,7 @@ private fun ReadinessGroup(
                 title = label,
                 icon = status.symbol(),
                 color = accent.semanticReadableOn(colors.surface),
+                alignWithListItem = true,
             )
         }
         Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
@@ -498,15 +509,19 @@ private fun ReadinessGroup(
                     },
                     shapes = ListItemDefaults.segmentedShapes(index, checks.size),
                     colors = rowColors,
+                    verticalAlignment = Alignment.CenterVertically,
                     leadingContent = { Icon(action.illustration(), contentDescription = null) },
                     trailingContent = if (action.opensSettings) {
-                        { Icon(Symbols.OpenInNewFilled, contentDescription = null) }
+                        { Icon(Symbols.OpenInNewFilled, contentDescription = null, modifier = Modifier.size(18.dp)) }
                     } else null,
                     supportingContent = if (ready) null else {
                         { Text(stringResource(check.detailRes)) }
                     },
                 ) {
-                    Text(stringResource(check.titleRes))
+                    Text(
+                        stringResource(check.titleRes),
+                        style = if (critical) MaterialTheme.typography.bodyLargeEmphasized else LocalTextStyle.current,
+                    )
                 }
             }
         }
@@ -536,8 +551,8 @@ private fun CgmReadinessStatus.containerColor(): Color {
             .compositeOver(colors.surfaceContainerHigh)
         CgmReadinessStatus.Advisory -> colors.secondaryContainer
         CgmReadinessStatus.Inactive -> colors.surfaceContainerHigh
-        CgmReadinessStatus.Ready -> StatusPalette.success().copy(alpha = 0.16f)
-            .compositeOver(colors.surfaceContainerHigh)
+        CgmReadinessStatus.Ready -> StatusPalette.success().copy(alpha = 0.10f)
+            .compositeOver(colors.surfaceContainer)
     }
 }
 

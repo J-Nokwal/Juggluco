@@ -194,7 +194,12 @@ class CgmReadinessLayoutTests {
     @Test
     fun reviewWithBatteryAndDataRestrictions() {
         restrictBackgroundWork()
+        shadowOf(app).denyPermissions(permission.BLUETOOTH_SCAN, permission.BLUETOOTH_CONNECT, permission.BLUETOOTH_ADVERTISE)
+        ShadowSettings.setCanDrawOverlays(false)
         show(ThemeMode.DARK, width = 448, inset = 0) { CgmReadinessScreen(rememberNavController()) }
+        fun textStart(id: Int) = compose.onNodeWithText(app.getString(id), useUnmergedTree = true).getBoundsInRoot().left
+        assertEquals(textStart(R.string.cgm_readiness_status_critical), textStart(R.string.cgm_readiness_nearby_title))
+        assertEquals(textStart(R.string.cgm_readiness_status_recommended), textStart(R.string.cgm_readiness_data_saver_title))
         val notification = text(R.string.cgm_readiness_notifications_off).assertHasClickAction()
         val bounds = notification.getBoundsInRoot()
         assertEquals(416.dp, bounds.right - bounds.left)
