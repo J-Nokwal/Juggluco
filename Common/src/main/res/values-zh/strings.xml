@@ -1856,8 +1856,8 @@
     <string name="cgm_readiness_review_action">检查</string>
     <string name="cgm_readiness_review_count">检查（%1$d）</string>
     <string name="cgm_readiness_allow_action">允许</string>
-    <string name="cgm_readiness_turn_on_action">开启</string>
-    <string name="cgm_readiness_change_action">更改</string>
+    <string name="cgm_readiness_notification_permission_title">通知权限</string>
+    <string name="cgm_readiness_overlay_not_needed_detail">血糖悬浮窗已关闭，无需悬浮窗权限</string>
     <string name="cgm_readiness_enable_bluetooth_action">打开蓝牙</string>
     <string name="cgm_readiness_open_location_action">打开位置信息</string>
     <string name="cgm_readiness_open_notifications_action">打开通知</string>

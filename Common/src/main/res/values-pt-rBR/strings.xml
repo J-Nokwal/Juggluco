@@ -1814,8 +1814,8 @@
     <string name="cgm_readiness_review_action">Revisar</string>
     <string name="cgm_readiness_review_count">Revisar (%1$d)</string>
     <string name="cgm_readiness_allow_action">Permitir</string>
-    <string name="cgm_readiness_turn_on_action">Ativar</string>
-    <string name="cgm_readiness_change_action">Alterar</string>
+    <string name="cgm_readiness_notification_permission_title">Permissão de notificações</string>
+    <string name="cgm_readiness_overlay_not_needed_detail">A glicose flutuante está desligada, então a permissão de sobreposição não é necessária</string>
     <string name="cgm_readiness_enable_bluetooth_action">Ativar Bluetooth</string>
     <string name="cgm_readiness_open_location_action">Abrir Localização</string>
     <string name="cgm_readiness_open_notifications_action">Abrir Notificações</string>

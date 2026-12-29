@@ -2032,8 +2032,8 @@ Durch Drücken von „OK“ wird eine Verbindung auf diesem Telefon hergestellt 
     <string name="cgm_readiness_review_action">Prüfen</string>
     <string name="cgm_readiness_review_count">Prüfen (%1$d)</string>
     <string name="cgm_readiness_allow_action">Erlauben</string>
-    <string name="cgm_readiness_turn_on_action">Aktivieren</string>
-    <string name="cgm_readiness_change_action">Ändern</string>
+    <string name="cgm_readiness_notification_permission_title">Benachrichtigungsberechtigung</string>
+    <string name="cgm_readiness_overlay_not_needed_detail">Schwebende Glukose ist aus, daher ist keine Overlay-Berechtigung nötig</string>
     <string name="cgm_readiness_enable_bluetooth_action">Bluetooth einschalten</string>
     <string name="cgm_readiness_open_location_action">Standort öffnen</string>
     <string name="cgm_readiness_open_notifications_action">Benachrichtigungen öffnen</string>

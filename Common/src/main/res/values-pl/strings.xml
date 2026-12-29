@@ -1875,8 +1875,8 @@
     <string name="cgm_readiness_review_action">Sprawdź</string>
     <string name="cgm_readiness_review_count">Sprawdź (%1$d)</string>
     <string name="cgm_readiness_allow_action">Zezwól</string>
-    <string name="cgm_readiness_turn_on_action">Włącz</string>
-    <string name="cgm_readiness_change_action">Zmień</string>
+    <string name="cgm_readiness_notification_permission_title">Uprawnienie powiadomień</string>
+    <string name="cgm_readiness_overlay_not_needed_detail">Pływająca glukoza jest wyłączona, więc uprawnienie nakładki nie jest potrzebne</string>
     <string name="cgm_readiness_enable_bluetooth_action">Włącz Bluetooth</string>
     <string name="cgm_readiness_open_location_action">Otwórz lokalizację</string>
     <string name="cgm_readiness_open_notifications_action">Otwórz powiadomienia</string>

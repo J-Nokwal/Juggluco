@@ -2342,8 +2342,8 @@ Az OK megnyomása létrehoz egy kapcsolatot ezen a telefonon, és megjelenít eg
     <string name="cgm_readiness_review_action">Áttekintés</string>
     <string name="cgm_readiness_review_count">Áttekintés (%1$d)</string>
     <string name="cgm_readiness_allow_action">Engedélyezés</string>
-    <string name="cgm_readiness_turn_on_action">Bekapcsolás</string>
-    <string name="cgm_readiness_change_action">Módosítás</string>
+    <string name="cgm_readiness_notification_permission_title">Értesítési engedély</string>
+    <string name="cgm_readiness_overlay_not_needed_detail">A lebegő glükózérték ki van kapcsolva, ezért nem szükséges a más alkalmazások feletti megjelenítés engedélye</string>
     <string name="cgm_readiness_enable_bluetooth_action">Bluetooth bekapcsolása</string>
     <string name="cgm_readiness_open_location_action">Helybeállítások megnyitása</string>
     <string name="cgm_readiness_open_notifications_action">Értesítések megnyitása</string>

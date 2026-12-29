@@ -2591,8 +2591,8 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="cgm_readiness_review_action">Review</string>
     <string name="cgm_readiness_review_count">Review (%1$d)</string>
     <string name="cgm_readiness_allow_action">Allow</string>
-    <string name="cgm_readiness_turn_on_action">Turn on</string>
-    <string name="cgm_readiness_change_action">Change</string>
+    <string name="cgm_readiness_notification_permission_title">Notification permission</string>
+    <string name="cgm_readiness_overlay_not_needed_detail">Floating glucose is off, so overlay permission is not needed</string>
     <string name="cgm_readiness_enable_bluetooth_action">Turn on Bluetooth</string>
     <string name="cgm_readiness_open_location_action">Open location</string>
     <string name="cgm_readiness_open_notifications_action">Open notifications</string>

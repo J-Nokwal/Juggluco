@@ -1883,8 +1883,8 @@ Als je op OK drukt, wordt er een verbinding gemaakt op deze telefoon en wordt er
     <string name="cgm_readiness_review_action">Controleren</string>
     <string name="cgm_readiness_review_count">Controleren (%1$d)</string>
     <string name="cgm_readiness_allow_action">Toestaan</string>
-    <string name="cgm_readiness_turn_on_action">Inschakelen</string>
-    <string name="cgm_readiness_change_action">Wijzigen</string>
+    <string name="cgm_readiness_notification_permission_title">Meldingentoestemming</string>
+    <string name="cgm_readiness_overlay_not_needed_detail">Zwevende glucose staat uit, dus overlay-toestemming is niet nodig</string>
     <string name="cgm_readiness_enable_bluetooth_action">Bluetooth inschakelen</string>
     <string name="cgm_readiness_open_location_action">Locatie openen</string>
     <string name="cgm_readiness_open_notifications_action">Meldingen openen</string>

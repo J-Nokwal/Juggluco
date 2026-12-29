@@ -1926,8 +1926,8 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="cgm_readiness_review_action">Перевірити</string>
     <string name="cgm_readiness_review_count">Перевірити (%1$d)</string>
     <string name="cgm_readiness_allow_action">Дозволити</string>
-    <string name="cgm_readiness_turn_on_action">Увімкнути</string>
-    <string name="cgm_readiness_change_action">Змінити</string>
+    <string name="cgm_readiness_notification_permission_title">Дозвіл сповіщень</string>
+    <string name="cgm_readiness_overlay_not_needed_detail">Плаваюча глюкоза вимкнена, тому дозвіл накладання не потрібен</string>
     <string name="cgm_readiness_enable_bluetooth_action">Увімкнути Bluetooth</string>
     <string name="cgm_readiness_open_location_action">Відкрити геолокацію</string>
     <string name="cgm_readiness_open_notifications_action">Відкрити сповіщення</string>

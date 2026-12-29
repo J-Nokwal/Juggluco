@@ -1868,8 +1868,8 @@ Tamam\'a basmak bağlantı için QR kod görüntüleyecektir. QR kodu diğer tel
     <string name="cgm_readiness_review_action">İncele</string>
     <string name="cgm_readiness_review_count">İncele (%1$d)</string>
     <string name="cgm_readiness_allow_action">İzin ver</string>
-    <string name="cgm_readiness_turn_on_action">Aç</string>
-    <string name="cgm_readiness_change_action">Değiştir</string>
+    <string name="cgm_readiness_notification_permission_title">Bildirim izni</string>
+    <string name="cgm_readiness_overlay_not_needed_detail">Yüzen glikoz kapalı, bu yüzden yer paylaşımı izni gerekmiyor</string>
     <string name="cgm_readiness_enable_bluetooth_action">Bluetooth aç</string>
     <string name="cgm_readiness_open_location_action">Konumu aç</string>
     <string name="cgm_readiness_open_notifications_action">Bildirimleri aç</string>

@@ -1847,8 +1847,8 @@ Pressing OK will generate a connection on this phone and display a QR code that 
     <string name="cgm_readiness_review_action">Vérifier</string>
     <string name="cgm_readiness_review_count">Vérifier (%1$d)</string>
     <string name="cgm_readiness_allow_action">Autoriser</string>
-    <string name="cgm_readiness_turn_on_action">Activer</string>
-    <string name="cgm_readiness_change_action">Modifier</string>
+    <string name="cgm_readiness_notification_permission_title">Permission notifications</string>
+    <string name="cgm_readiness_overlay_not_needed_detail">Glucose flottant est désactivé, donc la permission de superposition n’est pas nécessaire</string>
     <string name="cgm_readiness_enable_bluetooth_action">Activer Bluetooth</string>
     <string name="cgm_readiness_open_location_action">Ouvrir Localisation</string>
     <string name="cgm_readiness_open_notifications_action">Ouvrir Notifications</string>

@@ -2457,8 +2457,8 @@ Al tocar OK se generará una conexión en este teléfono y se mostrará un códi
      <string name="cgm_readiness_review_action">Revisar</string>
      <string name="cgm_readiness_review_count">Revisar (%1$d)</string>
      <string name="cgm_readiness_allow_action">Permitir</string>
-     <string name="cgm_readiness_turn_on_action">Activar</string>
-     <string name="cgm_readiness_change_action">Cambiar</string>
+     <string name="cgm_readiness_notification_permission_title">Permiso de notificaciones</string>
+     <string name="cgm_readiness_overlay_not_needed_detail">La glucosa flotante está desactivada, así que no se necesita permiso de superposición</string>
      <string name="cgm_readiness_enable_bluetooth_action">Activar Bluetooth</string>
      <string name="cgm_readiness_open_location_action">Abrir ubicación</string>
      <string name="cgm_readiness_open_notifications_action">Abrir notificaciones</string>

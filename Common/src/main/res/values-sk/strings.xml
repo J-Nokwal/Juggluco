@@ -2449,8 +2449,8 @@ Stlačením OK sa v tomto telefóne vytvorí pripojenie a zobrazí sa QR kód, k
     <string name="cgm_readiness_review_action">Skontrolovať</string>
     <string name="cgm_readiness_review_count">Skontrolovať (%1$d)</string>
     <string name="cgm_readiness_allow_action">Povoliť</string>
-    <string name="cgm_readiness_turn_on_action">Zapnúť</string>
-    <string name="cgm_readiness_change_action">Zmeniť</string>
+    <string name="cgm_readiness_notification_permission_title">Povolenie oznámení</string>
+    <string name="cgm_readiness_overlay_not_needed_detail">Plávajúca glukóza je vypnutá, takže povolenie prekrytia nie je potrebné</string>
     <string name="cgm_readiness_enable_bluetooth_action">Zapnúť Bluetooth</string>
     <string name="cgm_readiness_open_location_action">Otvoriť polohu</string>
     <string name="cgm_readiness_open_notifications_action">Otvoriť oznámenia</string>

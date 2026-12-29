@@ -2157,8 +2157,8 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="cgm_readiness_review_action">Dib u eeg</string>
     <string name="cgm_readiness_review_count">Dib u eeg (%1$d)</string>
     <string name="cgm_readiness_allow_action">Oggolow</string>
-    <string name="cgm_readiness_turn_on_action">Shid</string>
-    <string name="cgm_readiness_change_action">Beddel</string>
+    <string name="cgm_readiness_notification_permission_title">Ogolaansho ogeysiis</string>
+    <string name="cgm_readiness_overlay_not_needed_detail">Gulukoosta sabbaynaysaa way dansan tahay, markaa ogolaanshaha dulsaar looma baahna</string>
     <string name="cgm_readiness_enable_bluetooth_action">Daar Bluetooth</string>
     <string name="cgm_readiness_open_location_action">Goobta Furan</string>
     <string name="cgm_readiness_open_notifications_action">Ogeysiisyada Furan</string>

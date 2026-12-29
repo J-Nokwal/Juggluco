@@ -91,6 +91,10 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import kotlinx.coroutines.flow.MutableStateFlow;
+import kotlinx.coroutines.flow.StateFlow;
+import kotlinx.coroutines.flow.StateFlowKt;
+
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
@@ -1350,6 +1354,30 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
         }
     }
 
+    // Activity-scoped so a request made before the phone Compose host starts is still visible.
+    public enum NearbyPrompt { RATIONALE, DENIED, BLOCKED }
+    private final MutableStateFlow<NearbyPrompt> nearbyPrompt = StateFlowKt.MutableStateFlow(null);
+
+    public StateFlow<NearbyPrompt> getNearbyPrompt() {
+        return nearbyPrompt;
+    }
+
+    public void finishNearbyPrompt(NearbyPrompt prompt, boolean confirm) {
+        if (!nearbyPrompt.compareAndSet(prompt, null)) return;
+        var missing = Applic.hasPermissions(this, Applic.foregroundscanpermissions);
+        if (missing.length == 0) return;
+        if (prompt == NearbyPrompt.RATIONALE) {
+            if (confirm) {
+                gaverational = true;
+                requestLocationPermissions(missing);
+            }
+            return;
+        }
+        // Keep the original denial callback, including Back, without putting a View over Compose.
+        if (!gaverational) useBluetooth(false);
+        if (confirm && prompt == NearbyPrompt.BLOCKED) openAppSettings();
+    }
+
     private boolean gaverational = false;
     private boolean locationPermissionRequestInFlight = false;
 
@@ -1413,6 +1441,17 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
                 return systemlocation();
             }
             RunOnUiThread(() -> {
+                if (!isWearable && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    if (nearbyPrompt.getValue() != null || locationPermissionRequestInFlight) return;
+                    for (var permission : noperm) {
+                        if (shouldShowRequestPermissionRationale(permission)) {
+                            nearbyPrompt.setValue(NearbyPrompt.RATIONALE);
+                            return;
+                        }
+                    }
+                    requestLocationPermissions(noperm);
+                    return;
+                }
                 for (var scanpermission : noperm) {
                     if (shouldShowRequestPermissionRationale(scanpermission)) {
                         gaverational = true;
@@ -1553,7 +1592,12 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
                         ;
                     }
                     ;
-                    // setbluetoothmain(false);
+                    if (!isWearable && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        bluediag.returntoblue = false;
+                        nearbyPrompt.setValue(grantResults.length > 0 && permissionBlocked()
+                                ? NearbyPrompt.BLOCKED : NearbyPrompt.DENIED);
+                        return;
+                    }
                     Applic.argToaster(this, "No permission. Sensor via Bluetooth turned off", Toast.LENGTH_LONG);
 
                     if (isWearable && permissionBlocked()) {

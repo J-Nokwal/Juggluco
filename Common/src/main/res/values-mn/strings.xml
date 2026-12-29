@@ -1878,8 +1878,8 @@ OK дарснаар энэ утсан дээр холболт үүсч, өөр A
     <string name="cgm_readiness_review_action">Шалгах</string>
     <string name="cgm_readiness_review_count">Шалгах (%1$d)</string>
     <string name="cgm_readiness_allow_action">Зөвшөөрөх</string>
-    <string name="cgm_readiness_turn_on_action">Асаах</string>
-    <string name="cgm_readiness_change_action">Өөрчлөх</string>
+    <string name="cgm_readiness_notification_permission_title">Notification permission</string>
+    <string name="cgm_readiness_overlay_not_needed_detail">Floating glucose is off, so overlay permission is not needed</string>
     <string name="cgm_readiness_enable_bluetooth_action">Bluetooth асаах</string>
     <string name="cgm_readiness_open_location_action">Байршлын тохиргоог нээх</string>
     <string name="cgm_readiness_open_notifications_action">Мэдэгдлийн тохиргоог нээх</string>
