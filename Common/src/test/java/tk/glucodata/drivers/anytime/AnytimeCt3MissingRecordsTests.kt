@@ -160,7 +160,8 @@ class AnytimeCt3MissingRecordsTests {
         if (!pullsStarted()) return null
         val gatt = connection()
         val written = Shadow.extract<AnytimeMtuGattShadow>(gatt).writes
-        val before = written.size
+        // A pull resumed on a new connection has sent its first request by itself.
+        val before = written.size - if (field("historyPullInFlight").getBoolean(manager)) 1 else 0
         (field("historyBackfillRunnable").get(manager) as Runnable).run()
         if (!pullsStarted()) return null
         shadowOf((field("handlerThread").get(manager) as HandlerThread).looper).idle()
@@ -190,6 +191,7 @@ class AnytimeCt3MissingRecordsTests {
         val looper = shadowOf((field("handlerThread").get(manager) as HandlerThread).looper)
         looper.idleFor(Duration.ofMillis(500))
         manager.onCharacteristicWrite(gatt, tx, BluetoothGatt.GATT_SUCCESS)
+        looper.idle()
     }
 
     /**
